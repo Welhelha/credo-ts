@@ -66,7 +66,8 @@ describe.each(specVectors)('$cryptosuite with Askar', (parameters) => {
   beforeAll(() => {
     didsApi = {
       resolveDidDocument: vi.fn().mockResolvedValue({
-        dereferenceVerificationMethod: vi.fn().mockReturnValue({
+        id: verificationMethod,
+        getVerificationMethod: vi.fn().mockReturnValue({
           id: verificationMethod,
           type: 'JsonWebKey2020',
           controller: verificationMethod,
@@ -130,7 +131,8 @@ describe.each(specVectors)('$cryptosuite with Askar', (parameters) => {
     const verificationMethodForCreatedKey = `did:example:issuer#key-${parameters.keySuffix}`
 
     didsApi.resolveDidDocument.mockResolvedValue({
-      dereferenceVerificationMethod: vi.fn().mockReturnValue({
+      id: 'did:example:issuer',
+      getVerificationMethod: vi.fn().mockReturnValue({
         id: verificationMethodForCreatedKey,
         type: 'JsonWebKey2020',
         controller: 'did:example:issuer',

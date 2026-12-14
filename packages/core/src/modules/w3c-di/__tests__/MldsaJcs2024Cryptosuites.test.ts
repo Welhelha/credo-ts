@@ -57,7 +57,8 @@ describe.each(cryptosuiteParameters)('$cryptosuite', (parameters) => {
 
     const didsApi = {
       resolveDidDocument: vi.fn().mockResolvedValue({
-        dereferenceVerificationMethod: vi.fn().mockReturnValue({
+        id: 'did:key:z6Mkexample',
+        getVerificationMethod: vi.fn().mockReturnValue({
           id: verificationMethod,
           type: 'JsonWebKey2020',
           controller: 'did:key:z6Mkexample',
@@ -159,7 +160,8 @@ describe.each(cryptosuiteParameters)('$cryptosuite', (parameters) => {
   test(`rejects ${parameters.otherAlgorithm} keys`, async () => {
     const didsApi = agentContext.dependencyManager.resolve(DidsApi)
     vi.spyOn(didsApi, 'resolveDidDocument').mockResolvedValue({
-      dereferenceVerificationMethod: vi.fn().mockReturnValue({
+      id: 'did:key:z6Mkexample',
+      getVerificationMethod: vi.fn().mockReturnValue({
         id: verificationMethod,
         type: 'JsonWebKey2020',
         controller: 'did:key:z6Mkexample',
