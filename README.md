@@ -2,7 +2,7 @@
   <br />
   <img
     alt="Credo Logo"
-    src="https://raw.githubusercontent.com/openwallet-foundation/credo-ts/c7886cb8377ceb8ee4efe8d264211e561a75072d/images/credo-logo.png"
+    src="https://raw.githubusercontent.com/digital-credential-frameworks/credo-ts/c7886cb8377ceb8ee4efe8d264211e561a75072d/images/credo-logo.png"
     height="250px"
   />
 </p>
@@ -10,15 +10,15 @@
 <p align="center">
   <img
     alt="Pipeline Status"
-    src="https://github.com/openwallet-foundation/credo-ts/workflows/Continuous%20Integration/badge.svg?branch=main"
+    src="https://github.com/digital-credential-frameworks/credo-ts/workflows/Continuous%20Integration/badge.svg?branch=main"
   />
-  <a href="https://codecov.io/gh/openwallet-foundation/credo-ts/"
+  <a href="https://codecov.io/gh/digital-credential-frameworks/credo-ts/"
     ><img
       alt="Codecov Coverage"
-      src="https://img.shields.io/codecov/c/github/openwallet-foundation/credo-ts/coverage.svg?style=flat-square"
+      src="https://img.shields.io/codecov/c/github/digital-credential-frameworks/credo-ts/coverage.svg?style=flat-square"
   /></a>
   <a
-    href="https://raw.githubusercontent.com/openwallet-foundation/credo-ts/main/LICENSE"
+    href="https://raw.githubusercontent.com/digital-credential-frameworks/credo-ts/main/LICENSE"
     ><img
       alt="License"
       src="https://img.shields.io/badge/License-Apache%202.0-blue.svg"
@@ -43,7 +43,7 @@ Credo is a framework written in TypeScript for building **decentralized identity
 ## Quickstart
 
 Documentation on how to get started with Credo can be found at https://credo.js.org/
-DeepWiki AI-generated documentation on Credo can be found at https://deepwiki.com/openwallet-foundation/credo-ts
+DeepWiki AI-generated documentation on Credo can be found at https://deepwiki.com/digital-credential-frameworks/credo-ts
 
 ## Features
 
@@ -57,10 +57,10 @@ See [Supported Features](https://credo.js.org/guides/features) on the Credo webs
 - 🏢 **Multi-tenant** - Optional multi-tenant module for managing multiple tenants under a single agent.
 
 Indy VDR, Hedera and cheqd integrations are maintained separately in
-[credo-ts-ext](https://github.com/openwallet-foundation/credo-ts-ext), including
-[@credo-ts/indy-vdr](https://github.com/openwallet-foundation/credo-ts-ext/tree/main/packages/indy-vdr),
-[@credo-ts/hedera](https://github.com/openwallet-foundation/credo-ts-ext/tree/main/packages/hedera) and
-[@credo-ts/cheqd](https://github.com/openwallet-foundation/credo-ts-ext/tree/main/packages/cheqd).
+[credo-ts-ext](https://github.com/digital-credential-frameworks/credo-ts-ext), including
+[@credo-ts/indy-vdr](https://github.com/digital-credential-frameworks/credo-ts-ext/tree/main/packages/indy-vdr),
+[@credo-ts/hedera](https://github.com/digital-credential-frameworks/credo-ts-ext/tree/main/packages/hedera) and
+[@credo-ts/cheqd](https://github.com/digital-credential-frameworks/credo-ts-ext/tree/main/packages/cheqd).
 
 ### Packages
 
@@ -170,13 +170,13 @@ To get to know the Credo issuance and verification flow, we built a demo to walk
 
 If you would like to contribute to the framework, please read the [Framework Developers README](/DEVREADME.md) and the [CONTRIBUTING](/CONTRIBUTING.md) guidelines. These documents will provide more information to get you started!
 
-There are regular community working groups to discuss ongoing efforts within the framework, showcase items you've built with Credo, or ask questions. See [Meeting Information](https://github.com/openwallet-foundation/credo-ts/wiki/Meeting-Information) for up to date information on the meeting schedule. Everyone is welcome to join!
+There are regular community working groups to discuss ongoing efforts within the framework, showcase items you've built with Credo, or ask questions. See [Meeting Information](https://github.com/digital-credential-frameworks/credo-ts/wiki/Meeting-Information) for up to date information on the meeting schedule. Everyone is welcome to join!
 
-We welcome you to join our mailing list and Discord channel. See the [Wiki](https://github.com/openwallet-foundation/credo-ts/wiki/Communication) for up to date information.
+We welcome you to join our mailing list and Discord channel. See the [Wiki](https://github.com/digital-credential-frameworks/credo-ts/wiki/Communication) for up to date information.
 
 ## License
 
-OpenWallet Foundation Credo is licensed under the [Apache License Version 2.0 (Apache-2.0)](/LICENSE).
+Credo is licensed under the [Apache License Version 2.0 (Apache-2.0)](/LICENSE).
 
 ## Governance
 

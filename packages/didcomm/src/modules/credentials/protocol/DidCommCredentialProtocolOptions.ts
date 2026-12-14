@@ -1,3 +1,4 @@
+import type { MetadataBase } from '@credo-ts/core'
 import type { DidCommMessage } from '../../../DidCommMessage'
 import type { DidCommConnectionRecord } from '../../connections'
 import type {
@@ -110,6 +111,7 @@ export interface CreateCredentialProposalOptions<CFs extends DidCommCredentialFo
   connectionRecord: DidCommConnectionRecord
   credentialFormats: DidCommCredentialFormatPayload<ExtractCredentialFormats<CFs>, 'createProposal'>
   parentThreadId?: string
+  metadata?: MetadataBase
 }
 
 export interface AcceptCredentialProposalOptions<CFs extends DidCommCredentialFormatService[]> extends BaseOptions {
@@ -139,6 +141,7 @@ export interface CreateCredentialOfferOptions<CFs extends DidCommCredentialForma
   connectionRecord?: DidCommConnectionRecord
   credentialFormats: DidCommCredentialFormatPayload<ExtractCredentialFormats<CFs>, 'createOffer'>
   parentThreadId?: string
+  metadata?: MetadataBase
 }
 
 export interface AcceptCredentialOfferOptions<CFs extends DidCommCredentialFormatService[]> extends BaseOptions {

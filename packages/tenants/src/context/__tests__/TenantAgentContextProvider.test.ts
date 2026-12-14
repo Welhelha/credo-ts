@@ -1,6 +1,7 @@
 import type { AgentContext } from '@credo-ts/core'
 
-import { Kms } from '@credo-ts/core'
+import { JsonEncoder, Kms } from '@credo-ts/core'
+import { DidCommModuleConfig } from '@credo-ts/didcomm'
 
 import type { MockedClassConstructor } from '../../../../../tests/types'
 import { EventEmitter } from '../../../../core/src/agent/EventEmitter'
@@ -21,7 +22,10 @@ const TenantSessionCoordinatorMock = TenantSessionCoordinator as MockedClassCons
 const tenantRecordService = new TenantRecordServiceMock()
 const tenantSessionCoordinator = new TenantSessionCoordinatorMock()
 
-const rootAgentContext = getAgentContext()
+const maxRecipients = 3
+const rootAgentContext = getAgentContext({
+  registerInstances: [[DidCommModuleConfig, new DidCommModuleConfig({ maxV1EnvelopeRecipients: maxRecipients })]],
+})
 const agentConfig = getAgentConfig('TenantAgentContextProvider')
 const eventEmitter = new EventEmitterMock()
 
@@ -192,6 +196,25 @@ describe('TenantAgentContextProvider', () => {
       const actualKey = mockFunction(tenantRecordService.findTenantRoutingRecordByRecipientKey).mock.calls[0][1]
       // Based on the recipient key from the inboundMessage protected header above
       expect(actualKey.fingerprint).toBe('z6MkkrCJLG5Mr8rqLXDksuWXPtAQfv95q7bHW7a6HqLLPtmt')
+    })
+
+    test('looks up no more recipients than the configured maximum', async () => {
+      mockFunction(tenantRecordService.findTenantRoutingRecordByRecipientKey).mockResolvedValue(null)
+      const [recipient] = JsonEncoder.fromBase64Url(inboundMessage.protected).recipients
+      const messageWithRecipients = (count: number) => ({
+        ...inboundMessage,
+        protected: JsonEncoder.toBase64Url({ recipients: Array(count).fill(recipient) }),
+      })
+
+      await expect(
+        tenantAgentContextProvider.getContextForInboundMessage(messageWithRecipients(maxRecipients + 1))
+      ).rejects.toThrow(`has ${maxRecipients + 1} recipients, the maximum is ${maxRecipients}`)
+      expect(tenantRecordService.findTenantRoutingRecordByRecipientKey).not.toHaveBeenCalled()
+
+      await expect(
+        tenantAgentContextProvider.getContextForInboundMessage(messageWithRecipients(maxRecipients))
+      ).rejects.toThrow("Couldn't determine tenant id for inbound message")
+      expect(tenantRecordService.findTenantRoutingRecordByRecipientKey).toHaveBeenCalledTimes(maxRecipients)
     })
   })
 

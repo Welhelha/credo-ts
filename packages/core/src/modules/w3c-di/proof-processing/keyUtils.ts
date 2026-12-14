@@ -1,5 +1,10 @@
 import type { AgentContext } from '../../../agent/context'
-import { DidsApi, getPublicJwkFromVerificationMethod, parseDid } from '../../dids'
+import {
+  DidsApi,
+  getDidDocumentKeyForVerificationMethod,
+  getPublicJwkFromVerificationMethod,
+  parseDid,
+} from '../../dids'
 import type { PublicJwk } from '../../kms'
 
 /**
@@ -21,7 +26,7 @@ export async function publicJwkFromVerificationMethodId(
   // parameter here and dispatch on URL scheme before falling back to DidsApi resolution.
   const didApi = agentContext.dependencyManager.resolve(DidsApi)
   const didDocument = await didApi.resolveDidDocument(verificationMethodId)
-  const verificationMethod = didDocument.dereferenceVerificationMethod(verificationMethodId)
+  const verificationMethod = didDocument.getVerificationMethod(verificationMethodId)
   const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
   return publicJwk
 }
@@ -40,13 +45,12 @@ export async function kmsPublicJwkFromVerificationMethodId(
   verificationMethodId: string
 ): Promise<PublicJwk> {
   const didApi = agentContext.dependencyManager.resolve(DidsApi)
-  const parsedDid = parseDid(verificationMethodId)
-  const [didRecord] = await didApi.getCreatedDids({ did: parsedDid.did })
+  const [didRecord] = await didApi.getCreatedDids({ did: parseDid(verificationMethodId).did })
 
-  const publicJwk = await publicJwkFromVerificationMethodId(agentContext, verificationMethodId)
-  const key = didRecord?.keys?.find(
-    ({ didDocumentRelativeKeyId }) => didDocumentRelativeKeyId === `#${parsedDid.fragment}`
-  )
+  const didDocument = await didApi.resolveDidDocument(verificationMethodId)
+  const verificationMethod = didDocument.getVerificationMethod(verificationMethodId)
+  const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
+  const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, didRecord?.keys)
   publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
   publicJwk.kmsBackend = key?.kmsBackend
   return publicJwk

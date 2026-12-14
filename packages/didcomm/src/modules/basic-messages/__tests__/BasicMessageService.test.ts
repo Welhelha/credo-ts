@@ -39,6 +39,7 @@ describe('BasicMessageService', () => {
       const { message } = await basicMessageService.createMessage(agentContext, 'hello', mockConnectionRecord)
 
       expect(message.content).toBe('hello')
+      expect(message.l10n).toBeUndefined()
 
       expect(basicMessageRepository.save).toHaveBeenCalledWith(agentContext, expect.any(DidCommBasicMessageRecord))
       expect(eventEmitter.emit).toHaveBeenCalledWith(agentContext, {
@@ -54,6 +55,20 @@ describe('BasicMessageService', () => {
           message,
         },
       })
+    })
+  })
+
+  describe('createMessage with a language', () => {
+    it('sets ~l10n only when a locale is given', async () => {
+      const { message } = await basicMessageService.createMessage(
+        agentContext,
+        'bonjour',
+        mockConnectionRecord,
+        undefined,
+        'fr'
+      )
+
+      expect(message.l10n?.locale).toBe('fr')
     })
   })
 
@@ -122,6 +137,24 @@ describe('BasicMessageService', () => {
 
       expect(message.thread?.parentThreadId).toBe('parent-thread-id')
       expect(record.parentThreadId).toBe('parent-thread-id')
+    })
+
+    it('sets lang only when a language is given', async () => {
+      const { message: withoutLang } = await basicMessageV2Service.createMessage(
+        agentContext,
+        'hello',
+        mockConnectionRecord
+      )
+      const { message: withLang } = await basicMessageV2Service.createMessage(
+        agentContext,
+        'hola',
+        mockConnectionRecord,
+        undefined,
+        'es'
+      )
+
+      expect(withoutLang.lang).toBeUndefined()
+      expect(withLang.lang).toBe('es')
     })
   })
 

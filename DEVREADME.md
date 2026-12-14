@@ -77,4 +77,4 @@ You can also run **all** tests:
 pnpm test
 ```
 
-Ledger integrations such as Indy VDR, Hedera and cheqd, and their test ledgers, are maintained in [credo-ts-ext](https://github.com/openwallet-foundation/credo-ts-ext).
+Ledger integrations such as Indy VDR, Hedera and cheqd, and their test ledgers, are maintained in [credo-ts-ext](https://github.com/digital-credential-frameworks/credo-ts-ext).

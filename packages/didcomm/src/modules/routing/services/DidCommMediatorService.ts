@@ -6,8 +6,8 @@ import {
   didDocumentToNumAlgo2Did,
   didKeyToVerkey,
   EventEmitter,
-  getDidPeer4ShortFormForEquivalence,
   getEd25519VerificationKey2018,
+  getShortFormDidPeer4,
   getX25519KeyAgreementKey2019,
   InjectionSymbols,
   inject,
@@ -61,13 +61,6 @@ import { DidCommMediatorRoutingRecord, type DidCommMediatorRoutingRecordRoutingK
 import { DidCommMediationRecord } from '../repository/DidCommMediationRecord'
 import { DidCommMediationRepository } from '../repository/DidCommMediationRepository'
 import { DidCommMediatorRoutingRepository } from '../repository/DidCommMediatorRoutingRepository'
-
-// A CredoError, so storage services rethrow it from updateByIdWithLock without wrapping it
-class V2RoutingKeyAlreadyStoredError extends CredoError {
-  public constructor() {
-    super('Mediator routing record already has an X25519 routing key')
-  }
-}
 
 @injectable()
 export class DidCommMediatorService {
@@ -198,7 +191,7 @@ export class DidCommMediatorService {
       // `next` is a DID, or a key of the recipient on the last hop, while the keylist holds canonical
       // (did:peer:4 short form) DIDs: https://identity.foundation/didcomm-messaging/spec/v2.1/#routing-protocol-20
       const nextDid = message.next.split('#')[0]
-      recipientDid = getDidPeer4ShortFormForEquivalence(nextDid) ?? nextDid
+      recipientDid = getShortFormDidPeer4(nextDid)
       mediationRecord = await this.mediationRepository.findSingleByRecipientDid(agentContext, recipientDid)
       if (!mediationRecord && isDidKey(nextDid)) {
         mediationRecord = await this.mediationRepository.findSingleByRecipientKey(agentContext, didKeyToVerkey(nextDid))
@@ -209,7 +202,7 @@ export class DidCommMediatorService {
       }
       encryptedMessages = [message.message]
       const rawDid = message.to.startsWith('did:') ? message.to : verkeyToDidKey(message.to)
-      recipientDid = getDidPeer4ShortFormForEquivalence(rawDid) ?? rawDid
+      recipientDid = getShortFormDidPeer4(rawDid)
       // A v1 client registers the key, a v2 client registers its did:key. Both indexes are read, so a
       // key one mediatee holds in each index does not route the traffic of the other one.
       const byKey = await this.mediationRepository.findSingleByRecipientKey(
@@ -507,7 +500,7 @@ export class DidCommMediatorService {
 
     for (const update of message.updates) {
       let result = KeylistUpdateResultV2.NoChange
-      const canonicalRecipientDid = getDidPeer4ShortFormForEquivalence(update.recipientDid) ?? update.recipientDid
+      const canonicalRecipientDid = getShortFormDidPeer4(update.recipientDid)
       if (update.action === KeylistUpdateActionV2.add) {
         // A Coordinate Mediation 1.0 mediatee registers only Ed25519 keys, so `recipientKeys` cannot hold another key type
         const didKeyPublicJwk = isDidKey(canonicalRecipientDid)
@@ -679,16 +672,14 @@ export class DidCommMediatorService {
     const v2RoutingKey = await this.createV2RoutingKey(agentContext)
     try {
       await this.mediatorRoutingRepository.updateByIdWithLock(agentContext, routingRecord.id, async (record) => {
-        // Throwing skips the write, so a storage without a lock never writes an old copy of the record back
-        if (this.getV2RoutingKeys(record).length > 0) throw new V2RoutingKeyAlreadyStoredError()
+        // Skipping the write means a storage without a lock never writes an old copy of the record back
+        if (this.getV2RoutingKeys(record).length > 0) return false
         record.routingKeys = [...record.routingKeys, v2RoutingKey]
         return record
       })
     } catch (error) {
-      if (!(error instanceof V2RoutingKeyAlreadyStoredError)) {
-        await this.deleteUnusedRoutingKey(agentContext, v2RoutingKey)
-        throw error
-      }
+      await this.deleteUnusedRoutingKey(agentContext, v2RoutingKey)
+      throw error
     }
 
     // Without a lock another instance can still overwrite the record after this write

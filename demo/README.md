@@ -26,7 +26,7 @@ These are the steps for running the Credo demo:
 Clone the Credo git repository:
 
 ```sh
-git clone https://github.com/openwallet-foundation/credo-ts.git
+git clone https://github.com/digital-credential-frameworks/credo-ts.git
 ```
 
 Open two different terminals next to each other and in both, go to the demo folder:

@@ -14,21 +14,23 @@ on:
       - labeled
 
 permissions:
-  pull-requests: write
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.22.1'
           cache: pnpm
@@ -47,7 +49,7 @@ jobs:
 
       - name: Create Release Pull Request or Publish to npm
         id: changesets
-        uses: changesets/action@v2
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           pr-title: 'chore(release): new version'
@@ -62,7 +64,7 @@ jobs:
 
       - name: Create Github Release
         if: "startsWith(github.event.head_commit.message, 'chore(release): new version')"
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: v${{ env.CURRENT_PACKAGE_VERSION }}
           target_commitish: ${{ github.sha }}
@@ -70,10 +72,15 @@ jobs:
   release-unstable:
     name: Release Unstable
     runs-on: ubuntu-latest
+    permissions:
+      # Pushes the snapshot release tag
+      contents: write
+      pull-requests: read
+      id-token: write
     timeout-minutes: 30
-    if: "always() && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'openwallet-foundation/credo-ts') || (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(release): new version'))"
+    if: "always() && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == 'digital-credential-frameworks/credo-ts') || (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(release): new version'))"
     steps:
-      - uses: snnaplab/get-labels-action@v1
+      - uses: snnaplab/get-labels-action@f426df40304808ace3b5282d4f036515f7609576 # v1.0.1
         if: github.event_name == 'pull_request'
 
       # exit if pull request and no alpha-release tag
@@ -86,18 +93,18 @@ jobs:
             echo "run=true" >> $GITHUB_OUTPUT
           fi
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.should-run.outputs.run == 'true'
         with:
           # changesets deepens shallow clones until it finds the commits that added the changesets. On pull requests
           # the checked out merge commit can become unreachable (e.g. when re-running a job after the PR merge ref
           # was updated), in which case deepening never succeeds and changesets loops forever.
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.should-run.outputs.run == 'true'
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.should-run.outputs.run == 'true'
         with:
           node-version: '22.22.1'

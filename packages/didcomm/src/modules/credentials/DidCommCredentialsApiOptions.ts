@@ -1,3 +1,4 @@
+import type { MetadataBase } from '@credo-ts/core'
 import type { DidCommCredentialFormatPayload } from './formats'
 import type { DidCommAutoAcceptCredential } from './models'
 import type { DidCommCredentialProtocol } from './protocol/DidCommCredentialProtocol'
@@ -49,6 +50,7 @@ export interface ProposeCredentialOptions<CPs extends DidCommCredentialProtocol[
   protocolVersion: CredentialProtocolVersionType<CPs>
   credentialFormats: DidCommCredentialFormatPayload<CredentialFormatsFromProtocols<CPs>, 'createProposal'>
   parentThreadId?: string
+  metadata?: MetadataBase
 }
 
 /**
@@ -80,6 +82,7 @@ export interface CreateCredentialOfferOptions<CPs extends DidCommCredentialProto
   protocolVersion: CredentialProtocolVersionType<CPs>
   credentialFormats: DidCommCredentialFormatPayload<CredentialFormatsFromProtocols<CPs>, 'createOffer'>
   parentThreadId?: string
+  metadata?: MetadataBase
 }
 
 /**

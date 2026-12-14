@@ -1,17 +1,12 @@
 import { AgentContext } from '../../agent'
-import { CredoError, RecordNotFoundError } from '../../error'
+import { CredoError } from '../../error'
 import { injectable } from '../../plugins'
 import type { Query, QueryOptions } from '../../storage/StorageService'
 import { checkKmsKeyReferences, KeyManagementApi } from '../kms'
 import type { ImportDidOptions } from './DidsApiOptions'
 import { DidsModuleConfig } from './DidsModuleConfig'
-import {
-  type DidPurpose,
-  getDidDocumentKeyForVerificationMethod,
-  getPublicJwkFromVerificationMethod,
-  parseDid,
-} from './domain'
 import { getAlternativeDidsForPeerDid, isValidPeerDid } from './methods'
+import { isShortFormDidPeer4 } from './methods/peer/peerDidNumAlgo4'
 import { DidRecord, DidRepository } from './repository'
 import { DidRegistrarService, DidResolverService } from './services'
 import type {
@@ -19,6 +14,8 @@ import type {
   DidCreateResult,
   DidDeactivateOptions,
   DidDeactivateResult,
+  DidDereferenceVerificationMethodOptions,
+  DidDereferencingOptions,
   DidResolutionOptions,
   DidUpdateOptions,
   DidUpdateResult,
@@ -100,6 +97,25 @@ export class DidsApi {
   }
 
   /**
+   * Dereference a did url to the verification method or service its did document lists under that id. Use
+   * {@link DidsApi.resolve} for a did document. Errors are returned in the metadata. The DID Core parameters `versionId`,
+   * `versionTime`, `service`, `relativeRef` and `hl` are not supported yet.
+   *
+   * Follows the interface as defined in https://www.w3.org/TR/did-1.0/#did-url-dereferencing
+   */
+  public dereference(didUrl: string, options?: DidDereferencingOptions) {
+    return this.didResolverService.dereference(this.agentContext, didUrl, options)
+  }
+
+  /**
+   * Dereference a did url to a verification method, listed under one of `allowedPurposes` when given, and its did
+   * document. Throws when the did can not be resolved or the method is not found.
+   */
+  public dereferenceVerificationMethod(didUrl: string, options?: DidDereferenceVerificationMethodOptions) {
+    return this.didResolverService.dereferenceVerificationMethod(this.agentContext, didUrl, options)
+  }
+
+  /**
    * Get a list of all dids created by the agent. This will return a list of {@link DidRecord} objects.
    * Each document will have an id property with the value of the did. Optionally, it will contain a did document,
    * but this is only for documents that can't be resolved from the did itself or remotely.
@@ -128,18 +144,44 @@ export class DidsApi {
    * added to the wallet.
    *
    * By default, this method will throw an error if the did already exists in the wallet. You can override this behavior by setting
-   * the `overwrite` option to `true`. This will update the did document in the record, and allows you to update the did over time.
+   * the `overwrite` option to `true`. This will update the record, and allows you to update the did over time.
+   *
+   * A short form did:peer:4 cannot be imported, as it can only be checked against its long form. Import the long form.
+   *
+   * For a method whose resolver does not set `allowsLocalDidRecord`, such as did:key, did:jwk and did:peer, the did
+   * determines its document. A supplied `didDocument` is only used when the did does not resolve without its record, like
+   * a did:peer numalgo 1 that is not stored yet. Otherwise the resolved document is stored instead, and `keys` must be in
+   * it. With `overwrite`, only `keys` change for these methods, as a stored did:peer numalgo 1 resolves from its record.
    */
   public async import({ did, didDocument, keys = [], overwrite }: ImportDidOptions) {
+    if (isShortFormDidPeer4(did)) {
+      throw new CredoError(
+        `Short form did:peer:4 ${did} cannot be imported, as it can only be checked against its long form. Import the long form instead.`
+      )
+    }
+
     if (didDocument && didDocument.id !== did) {
       throw new CredoError(`Did document id ${didDocument.id} does not match did ${did}`)
     }
 
     const existingDidRecord = await this.didRepository.findCreatedDid(this.agentContext, did)
+    // findCreatedDid also matches the alternativeDids tag (used for did:peer:4 short form), so overwriting would change the record of another did
+    if (existingDidRecord && existingDidRecord.did !== did) {
+      throw new CredoError(
+        `Did ${did} is another form of the created did ${existingDidRecord.did}. Import ${existingDidRecord.did} instead.`
+      )
+    }
     if (existingDidRecord && !overwrite) {
       throw new CredoError(
         `A created did ${did} already exists. If you want to override the existing did, set the 'overwrite' option to update the did.`
       )
+    }
+
+    // When the resolver of the method does not allow a stored document, the resolved document is the one the did has.
+    // A supplied document is only used when the did does not resolve without its record, like a did:peer numalgo 1.
+    if (!this.didResolverService.allowsLocalDidRecord(did)) {
+      const { didDocument: resolvedDidDocument } = await this.resolve(did)
+      if (resolvedDidDocument) didDocument = resolvedDidDocument
     }
 
     if (!didDocument) {
@@ -148,7 +190,7 @@ export class DidsApi {
 
     for (const key of keys) {
       // Make sure the keys exists in the did document
-      didDocument.dereferenceKey(key.didDocumentRelativeKeyId)
+      didDocument.getVerificationMethod(key.didDocumentRelativeKeyId)
     }
     checkKmsKeyReferences(
       this.agentContext,
@@ -160,7 +202,9 @@ export class DidsApi {
       existingDidRecord.didDocument = didDocument
       existingDidRecord.keys = keys
       existingDidRecord.setTags({
-        alternativeDids: isValidPeerDid(didDocument.id) ? getAlternativeDidsForPeerDid(did) : undefined,
+        alternativeDids: isValidPeerDid(didDocument.id)
+          ? getAlternativeDidsForPeerDid(existingDidRecord.did)
+          : undefined,
       })
 
       await this.didRepository.update(this.agentContext, existingDidRecord)
@@ -178,48 +222,26 @@ export class DidsApi {
     })
   }
 
-  public async resolveCreatedDidDocumentWithKeys(did: string) {
-    const [didRecord] = await this.didRepository.getCreatedDids(this.agentContext, { did })
-
-    if (!didRecord) {
-      throw new RecordNotFoundError(`Created did '${did}' not found`, { recordType: DidRecord.type })
-    }
-
-    if (didRecord.didDocument) {
-      return {
-        keys: didRecord.keys,
-        didDocument: didRecord.didDocument,
-      }
-    }
-
-    // TODO: we should somehow store the did document on the record if the did method allows it
-    // E.g. for did:key we don't want to store it, but if we still have a did:indy record we do want to store it
-    // If the did document is not stored on the did record, we resolve it
-    const didDocument = await this.didResolverService.resolveDidDocument(this.agentContext, didRecord.did)
-
-    return {
-      keys: didRecord.keys,
-      didDocument,
-    }
+  /**
+   * The document of a did this agent created, with the kms keys of its record. Throws when the agent did not create it.
+   */
+  public resolveCreatedDidDocumentWithKeys(did: string) {
+    return this.didResolverService.resolveCreatedDidDocumentWithKeys(this.agentContext, did)
   }
 
-  public async resolveVerificationMethodFromCreatedDidRecord(
+  /**
+   * The verification method a did url names in a did this agent created, listed under one of `allowedPurposes` when
+   * given, with its public key bound to the kms key of the record for signing.
+   */
+  public resolveVerificationMethodFromCreatedDidRecord(
     didUrl: string,
-    allowedPurposes?: Array<DidPurpose | 'verificationMethod'>
+    allowedPurposes?: DidDereferenceVerificationMethodOptions['allowedPurposes']
   ) {
-    const parsedDid = parseDid(didUrl)
-    const { didDocument, keys } = await this.resolveCreatedDidDocumentWithKeys(parsedDid.did)
-
-    const verificationMethod = didDocument.dereferenceKey(didUrl, allowedPurposes)
-    const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
-    const key = getDidDocumentKeyForVerificationMethod(verificationMethod, keys)
-    publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
-    publicJwk.kmsBackend = key?.kmsBackend
-
-    return {
-      verificationMethod,
-      publicJwk,
-    }
+    return this.didResolverService.resolveVerificationMethodFromCreatedDidRecord(
+      this.agentContext,
+      didUrl,
+      allowedPurposes
+    )
   }
 
   public get supportedResolverMethods() {

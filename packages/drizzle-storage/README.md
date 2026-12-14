@@ -2,14 +2,14 @@
   <br />
   <img
     alt="Credo Logo"
-    src="https://github.com/openwallet-foundation/credo-ts/blob/c7886cb8377ceb8ee4efe8d264211e561a75072d/images/credo-logo.png"
+    src="https://github.com/digital-credential-frameworks/credo-ts/blob/c7886cb8377ceb8ee4efe8d264211e561a75072d/images/credo-logo.png"
     height="250px"
   />
 </p>
 <h1 align="center"><b>Credo Drizzle Storage Module</b></h1>
 <p align="center">
   <a
-    href="https://raw.githubusercontent.com/openwallet-foundation/credo-ts/main/LICENSE"
+    href="https://raw.githubusercontent.com/digital-credential-frameworks/credo-ts/main/LICENSE"
     ><img
       alt="License"
       src="https://img.shields.io/badge/License-Apache%202.0-blue.svg"
@@ -104,7 +104,7 @@ The bundles provide the agent with the needed context about which record types a
 - `openid4vcBundle` from `@credo-ts/drizzle-storage/openid4vc` (`openid4vc`), for `@credo-ts/openid4vc`
 - `tenantsBundle` from `@credo-ts/drizzle-storage/tenants` (`tenants`), for `@credo-ts/tenants`
 
-The bundles of the DIDComm extension modules are provided by the module packages themselves, under their `/drizzle` subpath. For example, `@credo-ts/didcomm-action-menu/drizzle` provides the `action-menu` bundle, `@credo-ts/didcomm-drpc/drizzle` the `drpc` bundle, and `@credo-ts/didcomm-question-answer/drizzle` the `question-answer` bundle. See the [Credo DIDComm extensions repository](https://github.com/openwallet-foundation/credo-ts-didcomm-ext) for the full list.
+The bundles of the DIDComm extension modules are provided by the module packages themselves, under their `/drizzle` subpath. For example, `@credo-ts/didcomm-action-menu/drizzle` provides the `action-menu` bundle, `@credo-ts/didcomm-drpc/drizzle` the `drpc` bundle, and `@credo-ts/didcomm-question-answer/drizzle` the `question-answer` bundle. See the [Credo DIDComm extensions repository](https://github.com/digital-credential-frameworks/credo-ts-didcomm-ext) for the full list.
 
 > [!IMPORTANT]  
 > Make sure to order the bundles to account for any dependencies between modules. For example, the `didcommActionMenuBundle` from `@credo-ts/didcomm-action-menu/drizzle` depends on the connection record from `didcommBundle`. Generally we recommend to adhere to the order defined above, and always provide custom records after the records provided by the `@credo-ts/drizzle-storage` package.
@@ -222,7 +222,7 @@ Developing a custom Drizzle storage bundle for Credo requires the following:
 - A bundle definition describing the records, and metadata about the migrations
 - A set of record files with the PostgreSQL and SQLite database definitions, as well as the Credo record adapters.
 
-The Drizzle storage module for Credo is still in an experimental phase. You can look at the bundles from this repository (such as `tenants`), or at the `/drizzle` subpath of the packages in the [Credo DIDComm extensions repository](https://github.com/openwallet-foundation/credo-ts-didcomm-ext), to see how a storage bundle is defined.
+The Drizzle storage module for Credo is still in an experimental phase. You can look at the bundles from this repository (such as `tenants`), or at the `/drizzle` subpath of the packages in the [Credo DIDComm extensions repository](https://github.com/digital-credential-frameworks/credo-ts-didcomm-ext), to see how a storage bundle is defined.
 
 ### Record adapters
 

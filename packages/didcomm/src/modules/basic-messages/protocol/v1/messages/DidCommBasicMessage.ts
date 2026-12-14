@@ -21,7 +21,7 @@ export class DidCommBasicMessage extends DidCommMessage {
       this.id = options.id || this.generateId()
       this.sentTime = options.sentTime || new Date()
       this.content = options.content
-      this.addLocale(options.locale || 'en')
+      if (options.locale) this.addLocale(options.locale)
     }
   }
 

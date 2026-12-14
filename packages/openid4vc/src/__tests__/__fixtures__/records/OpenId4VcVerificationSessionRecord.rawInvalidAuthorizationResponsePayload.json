@@ -1,0 +1,100 @@
+{
+  "_tags": {},
+  "authorizationRequestId": "authorization-request-id",
+  "authorizationRequestPayload": {
+    "aud": "https://self-issued.me/v2",
+    "client_id": "x509_san_dns:verifier.example.com",
+    "client_metadata": {
+      "client_name": "Example Verifier",
+      "encrypted_response_enc_values_supported": ["A128GCM", "A256GCM"],
+      "jwks": {
+        "keys": [
+          {
+            "alg": "ECDH-ES",
+            "crv": "P-256",
+            "kid": "attested-key-id",
+            "kty": "EC",
+            "use": "enc",
+            "x": "tWziK1jXpAf9hu7fcytC8CY-ewM-7SsycSXggfss2-0",
+            "y": "t-urZOcA8zNUcxidySW01ieQ0mUysLdDMnZrbJGNaY4"
+          }
+        ]
+      },
+      "logo_uri": "https://verifier.example.com/logo.png",
+      "vp_formats_supported": {
+        "dc+sd-jwt": {
+          "kb-jwt_alg_values": ["ES256"],
+          "sd-jwt_alg_values": ["ES256"]
+        },
+        "mso_mdoc": {
+          "deviceauth_alg_values": [-7],
+          "issuerauth_alg_values": [-7]
+        }
+      }
+    },
+    "dcql_query": {
+      "credential_sets": [
+        {
+          "options": [["pid"], ["mdl"]],
+          "required": true
+        }
+      ],
+      "credentials": [
+        {
+          "claims": [
+            {
+              "path": ["given_name"]
+            },
+            {
+              "path": ["family_name"]
+            },
+            {
+              "path": ["address", "country"]
+            }
+          ],
+          "format": "dc+sd-jwt",
+          "id": "pid",
+          "meta": {
+            "vct_values": ["urn:eudi:pid:1"]
+          }
+        },
+        {
+          "claims": [
+            {
+              "intent_to_retain": false,
+              "path": ["org.iso.18013.5.1", "driving_privileges"]
+            }
+          ],
+          "format": "mso_mdoc",
+          "id": "mdl",
+          "meta": {
+            "doctype_value": "org.iso.18013.5.1.mDL"
+          }
+        }
+      ]
+    },
+    "exp": 1767229200,
+    "iat": 1767225600,
+    "nonce": "request-nonce",
+    "response_mode": "direct_post.jwt",
+    "response_type": "vp_token",
+    "response_uri": "https://verifier.example.com/oid4vp/verifier-id/authorize",
+    "state": "request-state",
+    "transaction_data": ["eyJ0eXBlIjoicGF5bWVudCIsImNyZWRlbnRpYWxfaWRzIjpbInBpZCJdLCJhbW91bnQiOiIxMC4wMCJ9"]
+  },
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "errorMessage": "Presentation verification failed",
+  "expiresAt": "2026-01-03T00:00:00.000Z",
+  "id": "failed-verification-session-id",
+  "metadata": {},
+  "openId4VpVersion": "v1",
+  "rawInvalidAuthorizationResponsePayload": {
+    "state": "request-state",
+    "vp_token": {
+      "pid": ["eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCJ9.eyJ2Y3QiOiJ1cm46ZXVkaTpwaWQ6MSJ9.c2lnbmF0dXJl~"]
+    }
+  },
+  "state": "Error",
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+  "verifierId": "verifier-id"
+}

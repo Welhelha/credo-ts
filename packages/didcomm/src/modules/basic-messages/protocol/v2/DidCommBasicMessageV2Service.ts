@@ -35,9 +35,10 @@ export class DidCommBasicMessageV2Service extends DidCommBaseBasicMessageService
     agentContext: AgentContext,
     content: string,
     connectionRecord: DidCommConnectionRecord,
-    parentThreadId?: string
+    parentThreadId?: string,
+    lang?: string
   ) {
-    const basicMessage = new DidCommBasicMessageV2({ content, parentThreadId })
+    const basicMessage = new DidCommBasicMessageV2({ content, parentThreadId, lang })
 
     const sentTimeIso = (basicMessage.timing?.outTime ?? new Date()).toISOString()
 

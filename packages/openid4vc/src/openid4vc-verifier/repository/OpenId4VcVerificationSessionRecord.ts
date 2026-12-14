@@ -46,6 +46,7 @@ export interface OpenId4VcVerificationSessionRecordProps {
   expiresAt: Date
 
   authorizationResponsePayload?: OpenId4VpAuthorizationResponsePayload
+  rawInvalidAuthorizationResponsePayload?: Record<string, unknown>
 
   /**
    * Presentation during issuance session. This is used when issuance of a credential requires a presentation, and helps
@@ -76,6 +77,7 @@ const openId4VcVerificationSessionRecordEncodingSchema = createRecordEncodingSch
   responseEncryptionKey: zTypedObject<Kms.KmsKeyReference>().nullish(),
   expiresAt: zIsoDate.nullish(),
   authorizationResponsePayload: zTypedObject<OpenId4VpAuthorizationResponsePayload>().nullish(),
+  rawInvalidAuthorizationResponsePayload: zTypedObject<Record<string, unknown>>().nullish(),
   presentationDuringIssuanceSession: z.string().nullish(),
   authorizationResponseRedirectUri: z.string().nullish(),
 })
@@ -156,9 +158,15 @@ export class OpenId4VcVerificationSessionRecord extends BaseRecord<DefaultOpenId
   public expiresAt?: Date
 
   /**
-   * The payload of the received authorization response
+   * The payload of the verified authorization response, only set once the session is {@link OpenId4VcVerificationSessionState.ResponseVerified}
    */
   public authorizationResponsePayload?: OpenId4VpAuthorizationResponsePayload
+
+  /**
+   * The unverified authorization response of a session that ended in {@link OpenId4VcVerificationSessionState.Error}, only kept for
+   * debugging: the decrypted payload if the response could be parsed, the response as received otherwise.
+   */
+  public rawInvalidAuthorizationResponsePayload?: Record<string, unknown>
 
   /**
    * Presentation during issuance session. This is used when issuance of a credential requires a presentation, and helps
@@ -191,6 +199,7 @@ export class OpenId4VcVerificationSessionRecord extends BaseRecord<DefaultOpenId
       this.authorizationRequestId = props.authorizationRequestId
       this.authorizationResponseRedirectUri = props.authorizationResponseRedirectUri
       this.authorizationResponsePayload = props.authorizationResponsePayload
+      this.rawInvalidAuthorizationResponsePayload = props.rawInvalidAuthorizationResponsePayload
       this.expiresAt = props.expiresAt
       this.openId4VpVersion = props.openId4VpVersion
       this.responseEncryptionKey = props.responseEncryptionKey

@@ -8,6 +8,8 @@ import {
   DidsApi,
   EventEmitter,
   getAlternativeDidsForPeerDid,
+  getDidDocumentKeyForVerificationMethod,
+  getLongFormDidPeer4,
   getPublicJwkFromVerificationMethod,
   InjectionSymbols,
   inject,
@@ -18,6 +20,7 @@ import {
   JwtPayload,
   Kms,
   type Logger,
+  toAbsoluteDidUrl,
   utils,
   type VerificationMethod,
 } from '@credo-ts/core'
@@ -37,7 +40,7 @@ import { DidCommConnectionHangupReason, DidCommDidExchangeState } from '../model
 import type { DidCommConnectionRecord } from '../repository'
 import { DidCommConnectionMetadataKeys } from '../repository/DidCommConnectionMetadataTypes'
 import { DidCommConnectionService } from './DidCommConnectionService'
-import { addSharedDid, createPeerDidForV2OOB, toAbsoluteDidUrl } from './helpers'
+import { addSharedDid, createPeerDidForV2OOB } from './helpers'
 
 const FROM_PRIOR_CLAIMS = ['iss', 'sub', 'iat']
 
@@ -101,7 +104,8 @@ export class DidCommDidRotateV2Service {
     if (toDid) {
       const dids = agentContext.dependencyManager.resolve(DidsApi)
       const { didDocument } = await dids.resolveCreatedDidDocumentWithKeys(toDid)
-      newDid = didDocument.id
+      // A did:peer:4 given in its short form is sent in its long form, as the peer can only resolve that
+      newDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
       mediatorId = (await getMediationRecordForDidDocument(agentContext, didDocument))?.id
     } else {
       if (!routing) {
@@ -447,7 +451,7 @@ export class DidCommDidRotateV2Service {
         }
 
         const didDocument = await this.resolveDidDocument(agentContext, iss, dids, resolver)
-        const vm = didDocument.dereferenceKey(kid, ['authentication'])
+        const vm = didDocument.getVerificationMethod(kid, ['authentication'])
         const publicJwk = getPublicJwkFromVerificationMethod(vm)
 
         return { method: 'did', didUrl: kid, jwk: publicJwk }
@@ -492,7 +496,7 @@ export class DidCommDidRotateV2Service {
     const { didDocument, keys } = await dids.resolveCreatedDidDocumentWithKeys(priorDid)
 
     const authVm = this.findAuthenticationVerificationMethod(didDocument)
-    const kmsKey = keys?.find(({ didDocumentRelativeKeyId }) => authVm.id.endsWith(didDocumentRelativeKeyId))
+    const kmsKey = getDidDocumentKeyForVerificationMethod(didDocument, authVm, keys)
     if (!kmsKey) {
       throw new CredoError(`No KMS key for authentication verification method '${authVm.id}' of '${priorDid}'`)
     }
@@ -523,7 +527,7 @@ export class DidCommDidRotateV2Service {
       throw new CredoError(`DID document '${didDocument.id}' has no authentication verification methods`)
     }
     const first = didDocument.authentication[0]
-    return typeof first === 'string' ? didDocument.dereferenceKey(first, ['authentication']) : first
+    return typeof first === 'string' ? didDocument.getVerificationMethod(first, ['authentication']) : first
   }
 
   private async resolveDidDocument(

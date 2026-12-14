@@ -1,0 +1,1 @@
+ALTER TABLE "OpenId4VcVerificationSession" ADD COLUMN "raw_invalid_authorization_response_payload" jsonb;

@@ -8,7 +8,7 @@ system under test.
 Inspired by
 [Building trust in EUDI flows](https://mmollik.medium.com/building-trust-in-eudi-flows-my-oidf-conformance-ci-cd-setup-for-eudiplo-61342f3e6af5)
 and the
-[EUDIPLO OIDF setup](https://github.com/openwallet-foundation/eudiplo/tree/main/apps/backend/test/oidf).
+[EUDIPLO OIDF setup](https://github.com/EUDIPLO/eudiplo/tree/main/apps/backend/test/oidf).
 
 ## What runs
 

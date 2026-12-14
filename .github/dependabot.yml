@@ -24,6 +24,11 @@ updates:
         update-types:
           - "minor"
       # Major updates will be created individually by default
+      # Group security updates together
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
     # Enable version updates for all severity levels
     allow:
@@ -59,6 +64,10 @@ updates:
       prefix: "ci"
     groups:
       all-updates:
+        patterns:
+          - "*"
+      security-updates:
+        applies-to: security-updates
         patterns:
           - "*"
 

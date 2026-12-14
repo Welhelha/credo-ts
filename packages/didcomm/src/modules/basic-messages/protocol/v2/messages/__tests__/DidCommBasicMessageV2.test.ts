@@ -95,6 +95,11 @@ describe('DidCommBasicMessageV2', () => {
       })
     })
 
+    it('gives lang only when a language is set', () => {
+      expect(new DidCommBasicMessageV2({ content: 'Hello' }).toV2Plaintext()).not.toHaveProperty('lang')
+      expect(new DidCommBasicMessageV2({ content: 'Bonjour', lang: 'fr' }).toV2Plaintext().lang).toBe('fr')
+    })
+
     it('keeps lang after a v2 receive round trip', () => {
       const msg = new DidCommBasicMessageV2({ content: 'Bonjour', lang: 'fr' })
       const received = JsonTransformer.fromJSON(normalizeV2PlaintextToV1(msg.toV2Plaintext()), DidCommBasicMessageV2)

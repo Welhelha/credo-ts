@@ -1,5 +1,5 @@
 import type { DIDDocumentMetadata, DIDResolutionMetadata, DIDResolutionOptions, ParsedDID } from 'did-resolver'
-import type { DidDocument } from './domain'
+import type { DidDocument, DidPurpose } from './domain'
 
 export type ParsedDid = ParsedDID
 export type DidDocumentMetadata = DIDDocumentMetadata
@@ -57,6 +57,39 @@ export interface DidResolutionResult {
   didResolutionMetadata: DidResolutionMetadata
   didDocument: DidDocument | null
   didDocumentMetadata: DidDocumentMetadata
+}
+
+export interface DidDereferencingOptions {
+  resolutionOptions?: DidResolutionOptions
+
+  /**
+   * Let the path and query select the document (DID Core two-step dereferencing). Set only when the caller trusts the DID
+   * URL to choose one. Otherwise only the DID is resolved and the whole DID URL is an id in its document.
+   */
+  allowDocumentSelection?: boolean
+}
+
+export interface DidDereferenceVerificationMethodOptions extends DidDereferencingOptions {
+  /**
+   * The verification method must be listed under one of these. Any listing is accepted when omitted.
+   */
+  allowedPurposes?: Array<DidPurpose | 'verificationMethod'>
+}
+
+export interface DidDereferencingMetadata {
+  contentType?: string
+  error?: string
+  message?: string
+}
+
+// https://www.w3.org/TR/did-1.0/#did-url-dereferencing
+export interface DidDereferencingResult {
+  dereferencingMetadata: DidDereferencingMetadata
+  /**
+   * The dereferenced resource, `null` on error. Narrow it before use.
+   */
+  contentStream: unknown
+  contentMetadata: Record<string, unknown>
 }
 
 // Based on https://identity.foundation/did-registration

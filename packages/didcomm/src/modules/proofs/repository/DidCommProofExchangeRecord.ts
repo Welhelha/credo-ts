@@ -1,5 +1,5 @@
-import type { TagsBase } from '@credo-ts/core'
-import { BaseRecord, CredoError, createRecordEncodingSchema, utils } from '@credo-ts/core'
+import type { MetadataBase, TagsBase } from '@credo-ts/core'
+import { BaseRecord, CredoError, createRecordEncodingSchema, Metadata, utils } from '@credo-ts/core'
 import { z } from 'zod'
 import type { DidCommProofRole, DidCommProofState } from '../models'
 import type { DidCommAutoAcceptProof } from '../models/DidCommProofAutoAcceptType'
@@ -14,6 +14,7 @@ export interface DidCommProofExchangeRecordProps {
   connectionId?: string
   threadId: string
   parentThreadId?: string
+  metadata?: MetadataBase
   tags?: CustomDidCommProofExchangeTags
   autoAcceptProof?: DidCommAutoAcceptProof
   errorMessage?: string
@@ -75,6 +76,7 @@ export class DidCommProofExchangeRecord extends BaseRecord<
       this.connectionId = props.connectionId
       this.threadId = props.threadId
       this.parentThreadId = props.parentThreadId
+      if (props.metadata) this.metadata = new Metadata({ ...props.metadata })
       this.autoAcceptProof = props.autoAcceptProof
       this._tags = props.tags ?? {}
       this.errorMessage = props.errorMessage

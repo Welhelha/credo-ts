@@ -15,8 +15,16 @@ export class DidCommTrustPingMessageHandler implements DidCommMessageHandler {
   }
 
   public async handle(messageContext: DidCommMessageHandlerInboundMessage<DidCommTrustPingMessageHandler>) {
-    const { connection, recipientKey } = messageContext
+    const { connection, recipientKey, message, agentContext } = messageContext
     if (!connection) {
+      // A DIDComm v2 message from an unknown or anonymous (anoncrypt) sender has no connection, so there is nobody to answer.
+      // A ping that asks for no response needs neither: https://identity.foundation/didcomm-messaging/spec/v2.1/#trust-ping-protocol-20
+      if (message instanceof DidCommTrustPingV2Message && !message.responseRequested) {
+        agentContext.config.logger.debug('Received a connectionless trust ping 2.0 that asks for no response', {
+          messageId: message.id,
+        })
+        return
+      }
       throw new CredoError(`Connection for verkey ${recipientKey?.fingerprint} not found!`)
     }
 

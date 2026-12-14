@@ -16,7 +16,7 @@ import {
   type UpdateAssistantUpdateOptions,
 } from '@credo-ts/core'
 import type { DidCommEncryptedMessage, DidCommRoutingCreatedEvent } from '@credo-ts/didcomm'
-import { DidCommRoutingEventTypes, isValidJweStructure } from '@credo-ts/didcomm'
+import { DidCommModuleConfig, DidCommRoutingEventTypes, isValidJweStructure } from '@credo-ts/didcomm'
 import { TenantInactiveError } from '../error/TenantInactiveError'
 import { type TenantRecord, TenantStatus } from '../repository'
 import { TenantRecordService } from '../services'
@@ -161,6 +161,13 @@ export class TenantAgentContextProvider implements AgentContextProvider {
   private getRecipientKeysFromEncryptedMessage(jwe: DidCommEncryptedMessage): Kms.PublicJwk[] {
     const jweProtected = JsonEncoder.fromBase64Url(jwe.protected)
     if (!Array.isArray(jweProtected.recipients)) return []
+
+    // Finding the tenant costs a storage lookup for each recipient, before the envelope service checks the maximum
+    const recipientCount = jweProtected.recipients.length
+    const maxRecipients = this.rootAgentContext.dependencyManager.resolve(DidCommModuleConfig).maxV1EnvelopeRecipients
+    if (recipientCount > maxRecipients) {
+      throw new CredoError(`DIDComm v1 message has ${recipientCount} recipients, the maximum is ${maxRecipients}`)
+    }
 
     const recipientKeys: Kms.PublicJwk[] = []
 

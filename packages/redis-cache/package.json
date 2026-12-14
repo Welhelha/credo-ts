@@ -18,10 +18,10 @@
       "./package.json": "./package.json"
     }
   },
-  "homepage": "https://github.com/openwallet-foundation/credo-ts/tree/main/packages/redis-cache",
+  "homepage": "https://github.com/digital-credential-frameworks/credo-ts/tree/main/packages/redis-cache",
   "repository": {
     "type": "git",
-    "url": "https://github.com/openwallet-foundation/credo-ts",
+    "url": "https://github.com/digital-credential-frameworks/credo-ts",
     "directory": "packages/redis-cache"
   },
   "scripts": {
@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@credo-ts/core": "workspace:*",
-    "ioredis": "^5.10.1"
+    "ioredis": "^5.11.1 || ^6.1.1"
   },
   "devDependencies": {
     "typescript": "catalog:"

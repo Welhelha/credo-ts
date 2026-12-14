@@ -5,7 +5,7 @@ import {
   CredoError,
   DidRepository,
   DidsApi,
-  getDidPeer4ShortFormForEquivalence,
+  getShortFormDidPeer4,
   InjectionSymbols,
   inject,
   injectable,
@@ -43,6 +43,7 @@ import {
 import { DidCommConnectionRecord, type DidCommConnectionRecordProps } from './modules/connections/repository'
 import { DidCommConnectionMetadataKeys } from './modules/connections/repository/DidCommConnectionMetadataTypes'
 import { DidCommDidRotateV2Service } from './modules/connections/services/DidCommDidRotateV2Service'
+import { updateDidPeer4ShortFormState } from './modules/connections/services/didPeer4ShortForm'
 import { DidCommOutOfBandService } from './modules/oob/DidCommOutOfBandService'
 import { DidCommOutOfBandRole, DidCommOutOfBandState } from './modules/oob/domain'
 import { DidCommRoutingService, type RemoveRoutingOptions } from './modules/routing/services/DidCommRoutingService'
@@ -56,7 +57,7 @@ const FIRST_MESSAGE_CONNECTION_ID_NAMESPACE = '6b238103-2e51-4a24-9fd0-8d4223f63
 
 const firstMessageConnectionId = (ourDid: string, theirDid: string): string =>
   utils.uuidFromName(
-    [ourDid, theirDid].map((did) => getDidPeer4ShortFormForEquivalence(did) ?? did).join(' '),
+    [ourDid, theirDid].map((did) => getShortFormDidPeer4(did)).join(' '),
     FIRST_MESSAGE_CONNECTION_ID_NAMESPACE
   )
 
@@ -304,6 +305,15 @@ export class DidCommMessageReceiver {
         connectionId: connection.id,
         senderDid: authenticatedSenderDid,
       })
+    }
+
+    // After each side has acknowledged the did:peer:4 of the other, the messages name the DIDs by their short form
+    if (
+      authenticatedSenderDid &&
+      peerConnection?.isReady &&
+      (await updateDidPeer4ShortFormState(agentContext, peerConnection, decryptedMessage.wireTo))
+    ) {
+      await this.connectionService.update(agentContext, peerConnection)
     }
 
     const message = await this.transformAndValidate(agentContext, plaintextMessage, peerConnection)

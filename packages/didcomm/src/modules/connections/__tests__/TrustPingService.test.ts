@@ -84,6 +84,28 @@ describe('DidCommTrustPingService', () => {
       })
     })
 
+    it('receives a trust ping 2.0 without a connection when it asks for no response', async () => {
+      const ping = new DidCommTrustPingV2Message({ responseRequested: false })
+
+      const outboundMessageContext = await trustPingHandler.handle(
+        new DidCommInboundMessageContext(ping, { agentContext, encryptedMessage: v2EncryptedMessage })
+      )
+
+      expect(outboundMessageContext).toBeUndefined()
+      expect(eventEmitter.emit).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a trust ping 2.0 that asks for a response', () => new DidCommTrustPingV2Message({ responseRequested: true })],
+      ['a trust ping 1.0 that asks for no response', () => new DidCommTrustPingMessage({ responseRequested: false })],
+    ])('rejects %s without a connection', async (_, createPing) => {
+      await expect(
+        trustPingHandler.handle(
+          new DidCommInboundMessageContext(createPing(), { agentContext, encryptedMessage: v2EncryptedMessage })
+        )
+      ).rejects.toThrow(/Connection for verkey .* not found/)
+    })
+
     it('answers a trust ping 1.0 on a v1 connection with a 1.0 ping_response', async () => {
       const connection = getMockConnection({ state: DidCommDidExchangeState.Completed })
       const ping = new DidCommTrustPingMessage({})

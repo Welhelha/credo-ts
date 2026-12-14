@@ -15,6 +15,7 @@ import {
   didDocumentJsonToNumAlgo1Did,
   didToNumAlgo2DidDocument,
   didToNumAlgo4DidDocument,
+  getDidDocumentKeyForVerificationMethod,
   getEd25519VerificationKey2018,
   getJsonWebKey2020,
   getPublicJwkFromVerificationMethod,
@@ -26,6 +27,7 @@ import {
   PeerDidNumAlgo,
   type ResolvedDidCommService,
   TypedArrayEncoder,
+  toAbsoluteDidUrl,
 } from '@credo-ts/core'
 import { convertPublicKeyToX25519 } from '@stablelib/ed25519'
 import { DidCommModuleConfig } from '../../../DidCommModuleConfig'
@@ -70,10 +72,6 @@ export function toKeyAgreementDidUrl(jwk: Kms.PublicJwk): string {
   return `${new DidKey(jwk).did}#${toKeyAgreement(jwk).fingerprint}`
 }
 
-export function toAbsoluteDidUrl(did: string, id: string): string {
-  return id.startsWith('did:') ? id : `${did}#${id.replace(/^#/, '')}`
-}
-
 /**
  * The serviceEndpoint entries of a DIDComm service in order of preference, each with its routing key
  * references. A DIDComm v2.1 service may list several so the sender can fail over between them:
@@ -114,12 +112,12 @@ export function findOwnKeyAgreementKey(
   sameCurveAs?: Kms.PublicJwk
 ): { publicJwk: DidCommV2KeyAgreementJwk; didUrl: string } | undefined {
   for (const kaRef of didDocument.keyAgreement ?? []) {
-    const vm = typeof kaRef === 'string' ? didDocument.dereferenceVerificationMethod(kaRef) : kaRef
+    const vm = typeof kaRef === 'string' ? didDocument.getVerificationMethod(kaRef) : kaRef
     try {
       const jwk = getPublicJwkFromVerificationMethod(vm)
       if (!jwk.is(Kms.X25519PublicJwk, Kms.P256PublicJwk, Kms.P384PublicJwk)) continue
       if (sameCurveAs && jwk.JwkClass !== sameCurveAs.JwkClass) continue
-      const key = keys?.find((key) => vm.id.endsWith(key.didDocumentRelativeKeyId))
+      const key = getDidDocumentKeyForVerificationMethod(didDocument, vm, keys)
       if (!key) continue
 
       jwk.keyId = key.kmsKeyId
@@ -308,7 +306,7 @@ function resolveRoutingDid(routingDid: string): {
   const keyRefs = [...(routingDoc.authentication ?? []), ...(routingDoc.keyAgreement ?? [])]
   const seen = new Set<string>()
   for (const keyRef of keyRefs) {
-    const vm = typeof keyRef === 'string' ? routingDoc.dereferenceVerificationMethod(keyRef) : keyRef
+    const vm = typeof keyRef === 'string' ? routingDoc.getVerificationMethod(keyRef) : keyRef
     if (seen.has(vm.id)) continue
     seen.add(vm.id)
     const publicJwk = getPublicJwkFromVerificationMethod(vm)

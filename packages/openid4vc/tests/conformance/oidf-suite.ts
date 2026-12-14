@@ -7,8 +7,8 @@
  * CA (extracted in `oidf-setup.ts`) on the undici dispatcher instead of
  * disabling TLS verification.
  *
- * Adapted from the OpenWallet Foundation EUDIPLO conformance client:
- * https://github.com/openwallet-foundation/eudiplo/tree/main/apps/backend/test/oidf
+ * Adapted from the LF Decentralized Trust EUDIPLO conformance client:
+ * https://github.com/EUDIPLO/eudiplo/tree/main/apps/backend/test/oidf
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'

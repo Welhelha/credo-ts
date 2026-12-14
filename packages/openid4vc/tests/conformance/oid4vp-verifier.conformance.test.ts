@@ -11,8 +11,8 @@
  * (exposed to the suite containers) — unlike the rest of the openid4vc e2e
  * tests, which intercept HTTP with nock and never bind a socket.
  *
- * Adapted from the OpenWallet Foundation EUDIPLO conformance presentation spec:
- * https://github.com/openwallet-foundation/eudiplo/tree/main/apps/backend/test/oidf
+ * Adapted from the LF Decentralized Trust EUDIPLO conformance presentation spec:
+ * https://github.com/EUDIPLO/eudiplo/tree/main/apps/backend/test/oidf
  */
 
 import { readFileSync } from 'node:fs'
@@ -372,7 +372,7 @@ describe('OIDF - oid4vp-1final-verifier-haip-test-plan', () => {
 
 /**
  * Static EC P-256 encryption key the suite uses to build the encrypted
- * `direct_post.jwt` response for mdoc. Taken from the OpenWallet Foundation
+ * `direct_post.jwt` response for mdoc. Taken from the LF Decentralized Trust
  * EUDIPLO conformance setup. Only the suite (wallet) side uses this key.
  */
 const MDOC_ENCRYPTION_JWK = {

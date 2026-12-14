@@ -14,8 +14,8 @@
  * context as the tests (not in a vitest globalSetup), which is why we register
  * `beforeAll`/`afterAll` hooks here instead.
  *
- * Adapted from the OpenWallet Foundation EUDIPLO conformance setup:
- * https://github.com/openwallet-foundation/eudiplo/tree/main/apps/backend/test/oidf
+ * Adapted from the LF Decentralized Trust EUDIPLO conformance setup:
+ * https://github.com/EUDIPLO/eudiplo/tree/main/apps/backend/test/oidf
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'

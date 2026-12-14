@@ -2,7 +2,12 @@ import { transformPrivateKeyToPrivateJwk } from '../../../../../../../askar/src'
 import { TypedArrayEncoder } from '../../../../../../../core/src/utils'
 import { JsonTransformer } from '../../../../../../../core/src/utils/JsonTransformer'
 import type { EventReplaySubject, JsonLdTestsAgent } from '../../../../../../../core/tests'
-import { setupJsonLdTests, testLogger, waitForCredentialRecordSubject } from '../../../../../../../core/tests'
+import {
+  getDefaultDidCommVersionForTests,
+  setupJsonLdTests,
+  testLogger,
+  waitForCredentialRecordSubject,
+} from '../../../../../../../core/tests'
 import { DidCommCredentialState } from '../../../models'
 import { DidCommCredentialExchangeRecord } from '../../../repository/DidCommCredentialExchangeRecord'
 
@@ -117,6 +122,13 @@ describe('V2 JSON-LD credentials - Ed25519', () => {
       state: DidCommCredentialState.OfferReceived,
     })
 
+    // Over DIDComm v2, the first message after an out-of-band invitation has the invitation id as pthid. Here that is
+    // the proposal, and the protocol repeats it on the offer and the credential. A received message also has the
+    // created_time of the envelope as ~timing.out_time
+    const isDidCommV2 = getDefaultDidCommVersionForTests() === 'v2'
+    const aliceConnection = await aliceAgent.didcomm.connections.getById(aliceConnectionId)
+    const outOfBandRecord = await aliceAgent.didcomm.oob.getById(aliceConnection.outOfBandId as string)
+    const invitationId = outOfBandRecord.outOfBandInvitation.id
     const offerMessage = await aliceAgent.didcomm.credentials.findOfferMessage(aliceCredentialRecord.id)
     expect(JsonTransformer.toJSON(offerMessage)).toMatchObject({
       '@type': 'https://didcomm.org/issue-credential/2.0/offer-credential',
@@ -139,14 +151,14 @@ describe('V2 JSON-LD credentials - Ed25519', () => {
       ],
       '~thread': {
         thid: expect.any(String),
-        pthid: undefined,
+        pthid: isDidCommV2 ? invitationId : undefined,
         sender_order: undefined,
         received_orders: undefined,
       },
       '~service': undefined,
       '~attach': undefined,
       '~please_ack': undefined,
-      '~timing': undefined,
+      '~timing': isDidCommV2 ? { out_time: expect.any(Date) } : undefined,
       '~transport': undefined,
       '~l10n': undefined,
       credential_preview: expect.any(Object),
@@ -224,7 +236,7 @@ describe('V2 JSON-LD credentials - Ed25519', () => {
       ],
       '~thread': {
         thid: expect.any(String),
-        pthid: undefined,
+        pthid: isDidCommV2 ? invitationId : undefined,
         sender_order: undefined,
         received_orders: undefined,
       },

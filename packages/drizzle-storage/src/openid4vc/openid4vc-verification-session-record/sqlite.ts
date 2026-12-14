@@ -33,6 +33,9 @@ export const openId4VcVerificationSession = sqliteTable(
     authorizationResponsePayload: text('authorization_response_payload', {
       mode: 'json',
     }).$type<OpenId4VpAuthorizationResponsePayload>(),
+    rawInvalidAuthorizationResponsePayload: text('raw_invalid_authorization_response_payload', {
+      mode: 'json',
+    }).$type<Record<string, unknown>>(),
     presentationDuringIssuanceSession: text('presentation_during_issuance_session'),
     openId4VpVersion: text('openid4vp_version').$type<OpenId4VpVersion>(),
     responseEncryptionKey: text('response_encryption_key', { mode: 'json' }).$type<Kms.KmsKeyReference>(),

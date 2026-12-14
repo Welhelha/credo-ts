@@ -35,9 +35,10 @@ export class DidCommBasicMessageService extends DidCommBaseBasicMessageService {
     agentContext: AgentContext,
     message: string,
     connectionRecord: DidCommConnectionRecord,
-    parentThreadId?: string
+    parentThreadId?: string,
+    locale?: string
   ) {
-    const basicMessage = new DidCommBasicMessage({ content: message })
+    const basicMessage = new DidCommBasicMessage({ content: message, locale })
 
     // If no parentThreadid is defined, there is no need to explicitly send a thread decorator
     if (parentThreadId) {

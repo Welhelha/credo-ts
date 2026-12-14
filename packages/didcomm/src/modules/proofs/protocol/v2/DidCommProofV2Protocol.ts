@@ -105,6 +105,7 @@ export class DidCommProofV2Protocol<PFs extends DidCommProofFormatService[] = Di
       goalCode,
       goal,
       parentThreadId,
+      metadata,
     }: CreateProofProposalOptions<PFs>
   ): Promise<{ proofRecord: DidCommProofExchangeRecord; message: DidCommMessage }> {
     const proofRepository = agentContext.dependencyManager.resolve(DidCommProofExchangeRepository)
@@ -118,6 +119,7 @@ export class DidCommProofV2Protocol<PFs extends DidCommProofFormatService[] = Di
       connectionId: connectionRecord?.id,
       threadId: utils.uuid(),
       parentThreadId,
+      metadata,
       state: DidCommProofState.ProposalSent,
       role: DidCommProofRole.Prover,
       protocolVersion: 'v2',
@@ -352,6 +354,7 @@ export class DidCommProofV2Protocol<PFs extends DidCommProofFormatService[] = Di
       comment,
       connectionRecord,
       parentThreadId,
+      metadata,
       goalCode,
       goal,
       willConfirm,
@@ -373,6 +376,7 @@ export class DidCommProofV2Protocol<PFs extends DidCommProofFormatService[] = Di
       autoAcceptProof,
       protocolVersion: 'v2',
       parentThreadId,
+      metadata,
     })
 
     const requestMessage = await this.proofFormatCoordinator.createRequest(agentContext, {

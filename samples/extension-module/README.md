@@ -63,7 +63,7 @@ These are the steps for running it:
 Clone the Credo git repository:
 
 ```sh
-git clone https://github.com/openwallet-foundation/credo-ts.git
+git clone https://github.com/digital-credential-frameworks/credo-ts.git
 ```
 
 Open two different terminals and go to the extension-module directory:

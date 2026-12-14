@@ -85,6 +85,11 @@ export interface OpenId4VpCreateAuthorizationRequestOptions {
   responseMode?: ResponseMode
 
   /**
+   * Custom scheme including `://` or https url the authorization request uri starts with, `openid4vp://` by default.
+   */
+  baseUri?: string
+
+  /**
    * Redirect uri that should be used in the authorization response. This will be included in both error and success
    * responses. It can prevent session fixation, and allows to continue the flow in the browser after redirect.
    *

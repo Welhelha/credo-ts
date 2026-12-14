@@ -85,6 +85,14 @@ export interface DidCommModuleConfigOptions {
   maxV1EnvelopeRecipients?: number
 
   /**
+   * Most recipients a DIDComm v2 encrypted message may have before it is rejected unread. A message has one
+   * recipient for each keyAgreement key of our DID on the same curve.
+   *
+   * @default 8
+   */
+  maxV2EnvelopeRecipients?: number
+
+  /**
    * Configuration for the connection module.
    *
    * The connection module is always enabled
@@ -207,6 +215,14 @@ export class DidCommModuleConfig<Options extends DidCommModuleConfigOptions = Di
       throw new CredoError(`v2KeyAgreementCurve '${this.options.v2KeyAgreementCurve}' requires 'v2' in didcommVersions`)
     }
 
+    // A value that is not a number, like NaN from an unset environment variable, would switch the limit off with no error
+    for (const name of ['maxV1EnvelopeRecipients', 'maxV2EnvelopeRecipients'] as const) {
+      const value = this.options[name]
+      if (value !== undefined && (!Number.isInteger(value) || value < 1)) {
+        throw new CredoError(`${name} must be a positive integer, received '${value}'`)
+      }
+    }
+
     this.enabledModules = {
       connections: true,
       oob: true,
@@ -310,5 +326,9 @@ export class DidCommModuleConfig<Options extends DidCommModuleConfigOptions = Di
 
   public get maxV1EnvelopeRecipients(): number {
     return this.options.maxV1EnvelopeRecipients ?? 8
+  }
+
+  public get maxV2EnvelopeRecipients(): number {
+    return this.options.maxV2EnvelopeRecipients ?? 8
   }
 }

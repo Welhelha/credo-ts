@@ -203,6 +203,15 @@ testRecordEncoding(path.join(__dirname, '__fixtures__/records'), {
           },
         },
       ],
+      notifications: [
+        {
+          notificationId: 'notification-accepted',
+          credentialConfigurationId: 'pid-sd-jwt',
+          event: 'credential_accepted',
+          eventDescription: 'Credential stored',
+        },
+        { notificationId: 'notification-pending', credentialConfigurationId: 'diploma-jwt-vc' },
+      ],
       credentialOfferUri: 'https://issuer.example.com/oid4vci/issuer-id/offers/credential-offer-id',
       credentialOfferId: 'credential-offer-id',
       credentialOfferPayload: {
@@ -400,6 +409,28 @@ testRecordEncoding(path.join(__dirname, '__fixtures__/records'), {
     return record
   },
 
+  'OpenId4VcVerificationSessionRecord.rawInvalidAuthorizationResponsePayload': () => {
+    const record = new OpenId4VcVerificationSessionRecord({
+      id: 'failed-verification-session-id',
+      createdAt,
+      expiresAt,
+      verifierId: 'verifier-id',
+      state: OpenId4VcVerificationSessionState.Error,
+      errorMessage: 'Presentation verification failed',
+      authorizationRequestId: 'authorization-request-id',
+      authorizationRequestPayload: dcqlAuthorizationRequestPayload,
+      rawInvalidAuthorizationResponsePayload: {
+        vp_token: {
+          pid: ['eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCJ9.eyJ2Y3QiOiJ1cm46ZXVkaTpwaWQ6MSJ9.c2lnbmF0dXJl~'],
+        },
+        state: 'request-state',
+      },
+      openId4VpVersion: 'v1',
+    })
+    record.updatedAt = updatedAt
+    return record
+  },
+
   'OpenId4VcVerificationSessionRecord.presentationExchange': () => {
     const record = new OpenId4VcVerificationSessionRecord({
       id: 'pex-verification-session-id',
@@ -492,6 +523,8 @@ describe('legacy OpenId4VcIssuanceSessionRecord', () => {
     )
 
     expect(record.state).toEqual(OpenId4VcIssuanceSessionState.Error)
+    // Records stored before notifications were added
+    expect(record.notifications).toEqual([])
     expect(JsonTransformer.toJSON(record).state).toEqual(OpenId4VcIssuanceSessionState.Error)
   })
 })

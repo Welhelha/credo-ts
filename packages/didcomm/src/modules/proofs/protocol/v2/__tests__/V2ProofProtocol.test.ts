@@ -45,8 +45,10 @@ const proofRepository = new ProofRepositoryMock()
 const connectionService = new connectionServiceMock()
 const didCommMessageRepository = new didCommMessageRepositoryMock()
 const proofFormatService = {
+  formatKey: 'test',
   supportsFormat: () => true,
   processRequest: vi.fn(),
+  createRequest: vi.fn(),
 } as unknown as DidCommProofFormatService
 
 const agentConfig = getAgentConfig('V2ProofProtocolTest')
@@ -169,6 +171,35 @@ describe('DidCommProofV2Protocol', () => {
           }),
         },
       })
+    })
+  })
+
+  describe('createRequest', () => {
+    test('stores the metadata on the record before it is saved and the first state changed event is emitted', async () => {
+      const metadata = { '_myModule/context': { flowId: 'flow-id' } }
+      mockFunction(proofFormatService.createRequest).mockResolvedValue({
+        format: new DidCommProofFormatSpec({ attachmentId: requestAttachment.id, format: 'test' }),
+        attachment: requestAttachment,
+      })
+      const metadataOnSave = vi.fn()
+      mockFunction(proofRepository.save).mockImplementation(async (_, record) =>
+        metadataOnSave({ ...record.metadata.data })
+      )
+      const metadataOnEvent = vi.fn()
+      const listener = (event: DidCommProofStateChangedEvent) =>
+        metadataOnEvent({ ...event.payload.proofRecord.metadata.data })
+      eventEmitter.on<DidCommProofStateChangedEvent>(DidCommProofEventTypes.ProofStateChanged, listener)
+
+      const { proofRecord } = await proofProtocol.createRequest(agentContext, {
+        connectionRecord: connection,
+        proofFormats: { test: {} } as never,
+        metadata,
+      })
+
+      expect(proofRecord.metadata.get('_myModule/context')).toEqual({ flowId: 'flow-id' })
+      expect(metadataOnSave).toHaveBeenCalledWith(metadata)
+      eventEmitter.off<DidCommProofStateChangedEvent>(DidCommProofEventTypes.ProofStateChanged, listener)
+      expect(metadataOnEvent).toHaveBeenCalledWith(metadata)
     })
   })
 

@@ -1,4 +1,4 @@
-import { getAgentConfig, getAgentContext } from '../../../../tests/helpers'
+import { getAgentConfig, getAgentContext, mockDereferenceVerificationMethod } from '../../../../tests/helpers'
 import type { AgentContext } from '../../../agent/context'
 import { TypedArrayEncoder } from '../../../utils'
 import { MultiBaseEncoder } from '../../../utils/MultiBaseEncoder'
@@ -59,7 +59,7 @@ describe('W3cDataIntegrityProofService', () => {
     mockResolveDidDocument.mockReset()
 
     mockResolveDidDocument.mockResolvedValue({
-      dereferenceKey: vi.fn().mockReturnValue({ id: 'did:example:123#key-1' }),
+      getVerificationMethod: vi.fn().mockReturnValue({ id: 'did:example:123#key-1' }),
     })
 
     agentContext = getAgentContext({
@@ -69,6 +69,7 @@ describe('W3cDataIntegrityProofService', () => {
           DidsApi,
           {
             resolveDidDocument: mockResolveDidDocument,
+            dereferenceVerificationMethod: mockDereferenceVerificationMethod(mockResolveDidDocument),
           },
         ],
         [
@@ -716,7 +717,7 @@ describe('W3cDataIntegrityProofService', () => {
 
   test('verifyProof rejects verification methods not authorized for proof purpose', async () => {
     const didDocumentRelationships = new Map<string, string[]>([['did:example:123#key-1', ['authentication']]])
-    const dereferenceKey = vi.fn().mockImplementation((keyId: string, allowedPurposes?: string[]) => {
+    const getVerificationMethod = vi.fn().mockImplementation((keyId: string, allowedPurposes?: string[]) => {
       const relationships = didDocumentRelationships.get(keyId) ?? []
       const isAuthorized = (allowedPurposes ?? []).some((purpose) => relationships.includes(purpose))
 
@@ -728,7 +729,7 @@ describe('W3cDataIntegrityProofService', () => {
     })
 
     mockResolveDidDocument.mockResolvedValue({
-      dereferenceKey,
+      getVerificationMethod,
     })
 
     mockCreateByCryptosuite.mockReturnValue({
@@ -753,14 +754,14 @@ describe('W3cDataIntegrityProofService', () => {
     expect(result).toMatchObject({ errors: [{ type: 'https://w3id.org/security#PROOF_VERIFICATION_ERROR' }] })
     expect(mockResolveDidDocument).toHaveBeenCalledTimes(1)
     expect(mockResolveDidDocument).toHaveBeenCalledWith('did:example:123#key-1')
-    expect(dereferenceKey).toHaveBeenCalledTimes(1)
-    expect(dereferenceKey).toHaveBeenCalledWith('did:example:123#key-1', ['assertionMethod'])
+    expect(getVerificationMethod).toHaveBeenCalledTimes(1)
+    expect(getVerificationMethod).toHaveBeenCalledWith('did:example:123#key-1', ['assertionMethod'])
     expect(mockCreateByCryptosuite).not.toHaveBeenCalled()
   })
 
   test('verifyProof accepts verification methods authorized for proof purpose and continues with cryptosuite verification', async () => {
     const didDocumentRelationships = new Map<string, string[]>([['did:example:123#key-1', ['assertionMethod']]])
-    const dereferenceKey = vi.fn().mockImplementation((keyId: string, allowedPurposes?: string[]) => {
+    const getVerificationMethod = vi.fn().mockImplementation((keyId: string, allowedPurposes?: string[]) => {
       const relationships = didDocumentRelationships.get(keyId) ?? []
       const isAuthorized = (allowedPurposes ?? []).some((purpose) => relationships.includes(purpose))
 
@@ -777,7 +778,7 @@ describe('W3cDataIntegrityProofService', () => {
     })
 
     mockResolveDidDocument.mockResolvedValue({
-      dereferenceKey,
+      getVerificationMethod,
     })
 
     mockCreateByCryptosuite.mockReturnValue({
@@ -802,8 +803,8 @@ describe('W3cDataIntegrityProofService', () => {
     })
     expect(mockResolveDidDocument).toHaveBeenCalledTimes(1)
     expect(mockResolveDidDocument).toHaveBeenCalledWith('did:example:123#key-1')
-    expect(dereferenceKey).toHaveBeenCalledTimes(1)
-    expect(dereferenceKey).toHaveBeenCalledWith('did:example:123#key-1', ['assertionMethod'])
+    expect(getVerificationMethod).toHaveBeenCalledTimes(1)
+    expect(getVerificationMethod).toHaveBeenCalledWith('did:example:123#key-1', ['assertionMethod'])
     expect(mockCreateByCryptosuite).toHaveBeenCalledTimes(1)
     expect(mockCreateByCryptosuite).toHaveBeenCalledWith(agentContext, 'eddsa-jcs-2022')
     expect(verifyProof).toHaveBeenCalledTimes(1)

@@ -8,6 +8,8 @@ import {
   DidsApi,
   findMatchingEd25519Key,
   getAlternativeDidsForPeerDid,
+  getDidDocumentKeyForVerificationMethod,
+  getLongFormDidPeer4,
   getNumAlgoFromPeerDid,
   getPublicJwkFromVerificationMethod,
   InjectionSymbols,
@@ -126,18 +128,18 @@ export class DidExchangeProtocol {
       mediatorId = routing.mediatorId
     }
 
+    // A did:peer:4 given in its short form is sent in its long form, as the peer can only resolve that
+    const ourDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
     const parentThreadId = outOfBandRecord.outOfBandInvitation.id
 
-    const message = new DidCommDidExchangeRequestMessage({ label, parentThreadId, did: didDocument.id, goal, goalCode })
+    const message = new DidCommDidExchangeRequestMessage({ label, parentThreadId, did: ourDid, goal, goalCode })
 
     const signingKeys = didDocument
       .getRecipientKeysWithVerificationMethod({ mapX25519ToEd25519: false })
       .filter(({ publicJwk }) => publicJwk.is(Kms.Ed25519PublicJwk))
       .map(({ publicJwk, verificationMethod }) => {
         // Bind the kmsKeyIds
-        const key = keys?.find(({ didDocumentRelativeKeyId }) =>
-          verificationMethod.id.endsWith(didDocumentRelativeKeyId)
-        )
+        const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
 
         publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
         publicJwk.kmsBackend = key?.kmsBackend
@@ -146,7 +148,7 @@ export class DidExchangeProtocol {
       })
 
     // Create sign attachment containing didDoc
-    if (isValidPeerDid(didDocument.id) && getNumAlgoFromPeerDid(didDocument.id) === PeerDidNumAlgo.GenesisDoc) {
+    if (isValidPeerDid(ourDid) && getNumAlgoFromPeerDid(ourDid) === PeerDidNumAlgo.GenesisDoc) {
       const didDocAttach = await this.createSignedAttachment(agentContext, didDocument.toJSON(), signingKeys)
       message.didDoc = didDocAttach
     }
@@ -166,9 +168,9 @@ export class DidExchangeProtocol {
 
     DidExchangeStateMachine.assertCreateMessageState(DidCommDidExchangeRequestMessage.type, connectionRecord)
 
-    connectionRecord.did = didDocument.id
+    connectionRecord.did = ourDid
     connectionRecord.threadId = message.id
-    if (did) addSharedDid(connectionRecord, didDocument.id)
+    if (did) addSharedDid(connectionRecord, ourDid)
 
     if (autoAcceptConnection !== undefined || autoAcceptConnection !== null) {
       connectionRecord.autoAcceptConnection = autoAcceptConnection
@@ -321,7 +323,7 @@ export class DidExchangeProtocol {
         if (!(service instanceof DidCommV1Service)) continue
 
         for (const recipientKey of service.recipientKeys) {
-          const verificationMethod = resolved.didDocument.dereferenceKey(recipientKey, [
+          const verificationMethod = resolved.didDocument.getVerificationMethod(recipientKey, [
             'authentication',
             'keyAgreement',
           ])
@@ -333,8 +335,10 @@ export class DidExchangeProtocol {
           if (!signingKey?.publicJwk.is(Kms.Ed25519PublicJwk)) continue
           if (invitationRecipientKeys.some((key) => key.fingerprint === signingKey.publicJwk.fingerprint)) continue
 
-          const key = resolved.keys?.find(({ didDocumentRelativeKeyId }) =>
-            signingKey.verificationMethod.id.endsWith(didDocumentRelativeKeyId)
+          const key = getDidDocumentKeyForVerificationMethod(
+            resolved.didDocument,
+            signingKey.verificationMethod,
+            resolved.keys
           )
 
           signingKey.publicJwk.keyId = key?.kmsKeyId ?? signingKey.publicJwk.legacyKeyId

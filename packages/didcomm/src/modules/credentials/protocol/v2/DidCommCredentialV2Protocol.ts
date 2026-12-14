@@ -127,6 +127,7 @@ export class DidCommCredentialV2Protocol<
       goalCode,
       autoAcceptCredential,
       parentThreadId,
+      metadata,
     }: CreateCredentialProposalOptions<CFs>
   ): Promise<CredentialProtocolMsgReturnType<DidCommMessage>> {
     agentContext.config.logger.debug('Get the Format Service and Create Proposal Message')
@@ -142,6 +143,7 @@ export class DidCommCredentialV2Protocol<
       connectionId: connectionRecord.id,
       threadId: utils.uuid(),
       parentThreadId,
+      metadata,
       state: DidCommCredentialState.ProposalSent,
       role: DidCommCredentialRole.Holder,
       autoAcceptCredential,
@@ -385,6 +387,7 @@ export class DidCommCredentialV2Protocol<
       goalCode,
       connectionRecord,
       parentThreadId,
+      metadata,
     }: CreateCredentialOfferOptions<CFs>
   ): Promise<CredentialProtocolMsgReturnType<DidCommOfferCredentialV2Message>> {
     const credentialRepository = agentContext.dependencyManager.resolve(DidCommCredentialExchangeRepository)
@@ -398,6 +401,7 @@ export class DidCommCredentialV2Protocol<
       connectionId: connectionRecord?.id,
       threadId: utils.uuid(),
       parentThreadId,
+      metadata,
       state: DidCommCredentialState.OfferSent,
       role: DidCommCredentialRole.Issuer,
       autoAcceptCredential,

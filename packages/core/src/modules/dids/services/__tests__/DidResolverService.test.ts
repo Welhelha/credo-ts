@@ -2,6 +2,7 @@ import { getAgentConfig, getAgentContext, mockFunction } from '../../../../../te
 import { JsonTransformer } from '../../../../utils/JsonTransformer'
 import { CacheModuleConfig, InMemoryLruCache } from '../../../cache'
 import didKeyEd25519Fixture from '../../__tests__/__fixtures__/didKeyEd25519.json'
+import { DidDereferencingError } from '../../DidDereferencingError'
 import { DidsModuleConfig, type DidsModuleConfigOptions } from '../../DidsModuleConfig'
 import type { DidResolver } from '../../domain'
 import { DidDocument, DidDocumentRole } from '../../domain'
@@ -61,6 +62,10 @@ describe('DidResolverService', () => {
     }),
     didRepositoryMock
   )
+
+  beforeEach(() => {
+    mockFunction(didRepositoryMock.getCreatedDids).mockResolvedValue([])
+  })
 
   afterEach(() => {
     vi.clearAllMocks()
@@ -251,6 +256,39 @@ describe('DidResolverService', () => {
     expect(didResolverMock.resolve).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    ['the created did', 'did:key:created'],
+    ['an alternative did', 'did:web:alternative.example'],
+  ])('invalidates every form of a created did when the cache of %s is invalidated', async (_, invalidatedDid) => {
+    mockFunction(didRepositoryMock.getCreatedDids).mockResolvedValue([
+      new DidRecord({
+        did: 'did:key:created',
+        role: DidDocumentRole.Created,
+        tags: { alternativeDids: ['did:web:alternative.example'] },
+      }),
+    ])
+    mockFunction(didResolverMock.resolve).mockResolvedValue({
+      didDocument: createDidDocument('did:key:created'),
+      didDocumentMetadata: {},
+      didResolutionMetadata: {},
+    })
+    mockFunction(webResolverMock.resolve).mockResolvedValue({
+      didDocument: createDidDocument('did:web:alternative.example'),
+      didDocumentMetadata: {},
+      didResolutionMetadata: {},
+    })
+    await didResolverService.resolve(agentContext, 'did:key:created')
+    await didResolverService.resolve(agentContext, 'did:web:alternative.example')
+
+    await didResolverService.invalidateCacheForDid(agentContext, invalidatedDid)
+
+    expect(didRepositoryMock.getCreatedDids).toHaveBeenCalledWith(agentContext, { did: invalidatedDid })
+    for (const did of ['did:key:created', 'did:web:alternative.example']) {
+      const result = await didResolverService.resolve(agentContext, did)
+      expect(result.didResolutionMetadata.servedFromCache).toBe(false)
+    }
+  })
+
   describe('method cache scope overrides', () => {
     it.each(['global', 'context'] as const)(
       'does not enable caching for a non-cacheable resolver in %s scope',
@@ -428,6 +466,30 @@ describe('DidResolverService', () => {
     })
   })
 
+  it('should resolve an alternative did of a created did record with its resolver, not from the record', async () => {
+    const alternativeDidDocument = new DidDocument({ id: 'did:record:alternative' })
+    mockFunction(didRepositoryMock.getCreatedDids).mockResolvedValue([
+      new DidRecord({
+        did: 'did:record:stored',
+        didDocument: new DidDocument({ id: 'did:record:stored' }),
+        role: DidDocumentRole.Created,
+        tags: { alternativeDids: ['did:record:alternative'] },
+      }),
+    ])
+    mockFunction(recordResolverMock.resolve).mockResolvedValue({
+      didDocument: alternativeDidDocument,
+      didDocumentMetadata: {},
+      didResolutionMetadata: {},
+    })
+
+    const result = await didResolverService.resolve(agentContext, 'did:record:alternative')
+
+    expect(recordResolverMock.resolve).toHaveBeenCalledTimes(1)
+    expect(result.didDocument).toBe(alternativeDidDocument)
+    expect(result.didResolutionMetadata.error).toBeUndefined()
+    expect(result.didResolutionMetadata.servedFromDidRecord).toBeUndefined()
+  })
+
   it("should return an error with 'invalidDid' if the did string couldn't be parsed", async () => {
     const did = 'did:__Asd:asdfa'
 
@@ -479,7 +541,7 @@ describe('DidResolverService', () => {
     expect(await cache.get(agentContext, 'did:resolver:did:key:mismatch')).toBeNull()
   })
 
-  it('should accept the long form did document when resolving a short form did:peer:4', async () => {
+  it("should return an error with 'invalidDidDocument' for a long form document when resolving a short form did:peer:4", async () => {
     const shortFormDid = 'did:peer:4zQmUgFc9wpM9XnHRwUMoe7Q2JNR3ohxGi3X7kZSULHUoshW'
     const longFormDid = `${shortFormDid}:zqnSoyMuJhPmvnGSRJyrk4V9ENoEdPsCM5bEUsbjb4eT1GHC57x9bT3AqddWsU`
     mockFunction(peerResolverMock.resolve).mockResolvedValue({
@@ -490,6 +552,382 @@ describe('DidResolverService', () => {
 
     const result = await didResolverService.resolve(agentContext, shortFormDid)
 
-    expect(result.didDocument?.id).toBe(longFormDid)
+    expect(result.didDocument).toBeNull()
+    expect(result.didResolutionMetadata.error).toBe('invalidDidDocument')
+  })
+
+  describe('dereferencing', () => {
+    const did = 'did:deref:1'
+    const didDocument = JsonTransformer.fromJSON(
+      {
+        id: did,
+        verificationMethod: [
+          { id: '#key', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-key' },
+          { id: '#twice', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-first' },
+          { id: 'keys/1', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-path' },
+          { id: `${did}?key=2`, type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-query' },
+          { id: '?key=2#a', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-query-fragment' },
+          { id: '#a', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-a' },
+        ],
+        authentication: [
+          '#key',
+          { id: '#twice', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-second' },
+        ],
+        service: [{ id: '#service', type: 'LinkedDomains', serviceEndpoint: 'https://example.com' }],
+      },
+      DidDocument
+    )
+    const resolve = vi.fn()
+    const getCreatedDids = vi.fn()
+    const resolver: DidResolver = {
+      supportedMethods: ['deref'],
+      allowsCaching: true,
+      allowsLocalDidRecord: true,
+      resolve,
+    }
+    const service = new DidResolverService(agentConfig.logger, new DidsModuleConfig({ resolvers: [resolver] }), {
+      getCreatedDids,
+    } as unknown as DidRepository)
+    let context: ReturnType<typeof getAgentContext>
+
+    beforeEach(() => {
+      context = getAgentContext({
+        registerInstances: [[CacheModuleConfig, new CacheModuleConfig({ cache: new InMemoryLruCache({ limit: 10 }) })]],
+      })
+      getCreatedDids.mockResolvedValue([])
+      resolve.mockResolvedValue({
+        didDocument,
+        didDocumentMetadata: { versionId: '2' },
+        didResolutionMetadata: {},
+      })
+    })
+
+    const error = (error: string, message: unknown = expect.any(String)) => ({
+      dereferencingMetadata: { error, message },
+      contentStream: null,
+      contentMetadata: {},
+    })
+
+    it.each(['did:__Asd:asdfa', '#key', `${did}#a#b`])('returns invalidDidUrl for %s', async (didUrl) => {
+      expect(await service.dereference(context, didUrl)).toEqual(error('invalidDidUrl'))
+      expect(resolve).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      `${did}?versionId=2#key`,
+      `${did}?version%49d=2#key`,
+      `${did}?key=2&versionTime=2021-02-01T00:00:00Z`,
+      `${did}?service=agent`,
+      `${did}?relativeRef=%2Fpath`,
+      `${did}?service=agent&relativeRef=%2Fpath`,
+      `${did}?hl=zQm#key`,
+    ])('returns featureNotSupported for the did core parameter in %s, without resolving', async (didUrl) => {
+      expect(await service.dereference(context, didUrl)).toEqual(error('featureNotSupported'))
+      await expect(service.dereferenceVerificationMethod(context, didUrl)).rejects.toThrow('featureNotSupported')
+      expect(resolve).not.toHaveBeenCalled()
+    })
+
+    describe('without document selection', () => {
+      it.each([`${did}?versionNumber=2`, `${did}?versionNumber=2#key`, `${did}/version/1#key`, `${did}/keys/1#part`])(
+        'resolves only the did of %s and returns notFound, as the document has no id for it',
+        async (didUrl) => {
+          expect(await service.dereference(context, didUrl)).toEqual(error('notFound'))
+          await expect(service.dereferenceVerificationMethod(context, didUrl)).rejects.toThrow(
+            'Unable to locate verification method'
+          )
+          expect(resolve).toHaveBeenCalledTimes(1)
+          expect(resolve).toHaveBeenCalledWith(context, did, parseDid(did), {})
+        }
+      )
+
+      it.each([
+        ['path', `${did}/keys/1`, 2],
+        ['query', `${did}?key=2`, 3],
+        ['query and fragment', `${did}?key=2#a`, 4],
+      ])('returns the verification method whose id has the %s of the did url', async (_, didUrl, index) => {
+        const verificationMethod = didDocument.verificationMethod?.[index]
+
+        expect(await service.dereference(context, didUrl)).toEqual({
+          dereferencingMetadata: {},
+          contentStream: verificationMethod,
+          contentMetadata: {},
+        })
+        expect((await service.dereferenceVerificationMethod(context, didUrl)).verificationMethod).toEqual(
+          verificationMethod
+        )
+        expect(resolve).toHaveBeenCalledWith(context, did, parseDid(did), {})
+      })
+
+      it('looks up did urls with a path or query in the cached document of the did', async () => {
+        await service.dereference(context, did)
+
+        await service.dereference(context, `${did}?key=2`)
+        await service.dereferenceVerificationMethod(context, `${did}/keys/1`)
+        await service.dereference(context, `${did}?unique=1#key`)
+        expect(resolve).toHaveBeenCalledTimes(1)
+      })
+    })
+
+    describe('with document selection', () => {
+      const allowDocumentSelection = true
+
+      it('passes the query to the resolver, and returns notFound for it without a fragment', async () => {
+        expect(await service.dereference(context, `${did}?versionNumber=2`, { allowDocumentSelection })).toEqual(
+          error('notFound')
+        )
+        expect(resolve).toHaveBeenLastCalledWith(context, did, parseDid(`${did}?versionNumber=2`), {})
+      })
+
+      it.each([`${did}?versionNumber=2#key`, `${did}?#key`])(
+        'looks up the fragment of %s in the document that the resolver returned for its query',
+        async (didUrl) => {
+          expect(await service.dereference(context, didUrl, { allowDocumentSelection })).toEqual({
+            dereferencingMetadata: {},
+            contentStream: didDocument.verificationMethod?.[0],
+            contentMetadata: {},
+          })
+          expect(
+            (await service.dereferenceVerificationMethod(context, didUrl, { allowDocumentSelection }))
+              .verificationMethod
+          ).toEqual(didDocument.verificationMethod?.[0])
+          expect(resolve).toHaveBeenLastCalledWith(context, did, parseDid(didUrl), {})
+        }
+      )
+
+      it('finds an id with a query and a fragment by exact match, ahead of the fragment alone', async () => {
+        const didUrl = `${did}?key=2#a`
+
+        expect((await service.dereference(context, didUrl, { allowDocumentSelection })).contentStream).toEqual(
+          didDocument.verificationMethod?.[4]
+        )
+      })
+
+      it('returns featureNotSupported for a fragment of a resource at a path', async () => {
+        const didUrl = `${did}/keys/1#part`
+
+        expect(await service.dereference(context, didUrl, { allowDocumentSelection })).toEqual(
+          error('featureNotSupported')
+        )
+        await expect(
+          service.dereferenceVerificationMethod(context, didUrl, { allowDocumentSelection })
+        ).rejects.toThrow('featureNotSupported')
+      })
+    })
+
+    it('passes on the error and message of a failed resolution', async () => {
+      resolve.mockResolvedValue({
+        didDocument: null,
+        didDocumentMetadata: {},
+        didResolutionMetadata: { error: 'deactivatedByMethod', message: 'gone' },
+      })
+
+      expect(await service.dereference(context, `${did}#key`)).toEqual(error('deactivatedByMethod', 'gone'))
+      await expect(service.dereferenceVerificationMethod(context, `${did}#key`)).rejects.toThrow(
+        `Unable to resolve did document for did '${did}#key': deactivatedByMethod gone`
+      )
+    })
+
+    it('returns notFound when a failed resolution names no error', async () => {
+      resolve.mockResolvedValue({ didDocument: null, didDocumentMetadata: {}, didResolutionMetadata: {} })
+
+      expect(await service.dereference(context, did)).toEqual({
+        dereferencingMetadata: { error: 'notFound' },
+        contentStream: null,
+        contentMetadata: {},
+      })
+    })
+
+    it('lets an error thrown by the resolver propagate', async () => {
+      resolve.mockRejectedValue(new Error('network down'))
+
+      await expect(service.dereference(context, did)).rejects.toThrow('network down')
+      await expect(service.dereferenceVerificationMethod(context, `${did}#key`)).rejects.toThrow('network down')
+    })
+
+    it('returns the did document and its metadata for a bare did', async () => {
+      expect(await service.dereference(context, did)).toEqual({
+        dereferencingMetadata: { contentType: 'application/did+ld+json' },
+        contentStream: didDocument,
+        contentMetadata: { versionId: '2' },
+      })
+    })
+
+    it.each([
+      ['verification method', `${did}#key`, didDocument.verificationMethod?.[0]],
+      ['service', `${did}#service`, didDocument.service?.[0]],
+    ])('returns the %s identified by a fragment', async (_, didUrl, resource) => {
+      const result = await service.dereference(context, didUrl)
+
+      expect(result).toEqual({ dereferencingMetadata: {}, contentStream: resource, contentMetadata: {} })
+    })
+
+    it.each([
+      `${did}#missing`,
+      `${did}#`,
+      `${did}/`,
+      `${did}?`,
+      `${did}/missing`,
+      `${did}?key=3`,
+      `${did}?key=3#missing`,
+      `${did}?#key`,
+    ])('returns notFound for %s', async (didUrl) => {
+      expect(await service.dereference(context, didUrl)).toEqual(error('notFound'))
+    })
+
+    it.each([
+      ['invalidDidUrl', 'did:__Asd:asdfa', undefined],
+      ['featureNotSupported', `${did}?versionId=2#key`, undefined],
+      ['notFound', `${did}#missing`, undefined],
+      ['notFound', `${did}#key`, ['keyAgreement' as const]],
+      ['invalidDidDocument', `${did}#twice`, undefined],
+    ])('throws a DidDereferencingError with code %s for %s', async (code, didUrl, allowedPurposes) => {
+      const result = service.dereferenceVerificationMethod(context, didUrl, { allowedPurposes })
+
+      await expect(result).rejects.toBeInstanceOf(DidDereferencingError)
+      await expect(result).rejects.toMatchObject({ code, didUrl })
+    })
+
+    it('throws a DidDereferencingError with the code of a failed resolution', async () => {
+      resolve.mockResolvedValue({
+        didDocument: null,
+        didDocumentMetadata: {},
+        didResolutionMetadata: { error: 'deactivatedByMethod', message: 'gone' },
+      })
+
+      await expect(service.dereferenceVerificationMethod(context, `${did}#key`)).rejects.toMatchObject({
+        code: 'deactivatedByMethod',
+      })
+    })
+
+    it('throws a DidDereferencingError for a created did url with an unsupported parameter, before looking it up', async () => {
+      await expect(
+        service.resolveVerificationMethodFromCreatedDidRecord(context, `${did}?versionId=2#key`)
+      ).rejects.toMatchObject({ code: 'featureNotSupported' })
+      expect(getCreatedDids).not.toHaveBeenCalled()
+    })
+
+    it('returns invalidDidDocument for conflicting definitions', async () => {
+      expect(await service.dereference(context, `${did}#twice`)).toEqual(
+        error('invalidDidDocument', `Conflicting definitions of '${did}#twice' in did document '${did}'`)
+      )
+    })
+
+    it('dereferences a verification method that shares its id with a service, which dereference rejects', async () => {
+      const shared = JsonTransformer.fromJSON(
+        {
+          id: did,
+          verificationMethod: [{ id: '#k', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-key' }],
+          authentication: ['#k'],
+          service: [{ id: '#k', type: 'LinkedDomains', serviceEndpoint: 'https://example.com' }],
+        },
+        DidDocument
+      )
+      resolve.mockResolvedValue({ didDocument: shared, didDocumentMetadata: {}, didResolutionMetadata: {} })
+
+      const { verificationMethod } = await service.dereferenceVerificationMethod(context, `${did}#k`, {
+        allowedPurposes: ['authentication'],
+      })
+      expect(verificationMethod).toBe(shared.verificationMethod?.[0])
+      expect((await service.dereference(context, `${did}#k`)).dereferencingMetadata.error).toBe('invalidDidDocument')
+    })
+
+    it('uses the resolver, then the cache unless disabled', async () => {
+      await service.dereference(context, `${did}#key`)
+      await service.dereference(context, `${did}#key`)
+      expect(resolve).toHaveBeenCalledTimes(1)
+      expect(resolve).toHaveBeenCalledWith(context, did, parseDid(did), {})
+
+      await service.dereference(context, `${did}#key`, { resolutionOptions: { useCache: false } })
+      await service.dereferenceVerificationMethod(context, `${did}#key`, { resolutionOptions: { useCache: false } })
+      expect(resolve).toHaveBeenCalledTimes(3)
+    })
+
+    it('uses a local did record unless disabled', async () => {
+      getCreatedDids.mockResolvedValue([new DidRecord({ did, didDocument, role: DidDocumentRole.Created })])
+
+      expect((await service.dereference(context, `${did}#key`)).contentStream).toBe(didDocument.verificationMethod?.[0])
+      expect(resolve).not.toHaveBeenCalled()
+
+      await service.dereference(context, `${did}#key`, { resolutionOptions: { useLocalCreatedDidRecord: false } })
+      expect(resolve).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns invalidDidUrl for a parameter name whose percent-encoding is not utf-8, without resolving', async () => {
+      expect(await service.dereference(context, `${did}?%FF=1`)).toEqual(error('invalidDidUrl'))
+      await expect(service.dereferenceVerificationMethod(context, `${did}?%FF=1#key`)).rejects.toThrow(
+        'Invalid percent-encoding'
+      )
+      expect(resolve).not.toHaveBeenCalled()
+    })
+
+    it.each([`${did}?versionId=1`, `${did}?anything`, `${did}?`, `${did}/version/1`])(
+      'does not read or write the cache or local record for %s',
+      async (didUrl) => {
+        getCreatedDids.mockResolvedValue([new DidRecord({ did, didDocument, role: DidDocumentRole.Created })])
+
+        await service.resolve(context, didUrl)
+        await service.resolve(context, didUrl)
+        expect(resolve).toHaveBeenCalledTimes(2)
+        expect(getCreatedDids).not.toHaveBeenCalled()
+
+        getCreatedDids.mockResolvedValue([])
+        expect((await service.resolve(context, did)).didResolutionMetadata.servedFromCache).toBe(false)
+        expect(resolve).toHaveBeenCalledTimes(3)
+      }
+    )
+
+    it('does not serve a cached document for a did url with a query', async () => {
+      await service.resolve(context, did)
+
+      expect((await service.resolve(context, `${did}?versionId=1`)).didResolutionMetadata.servedFromCache).toBe(false)
+      expect(resolve).toHaveBeenCalledTimes(2)
+    })
+
+    it('resolves once per call', async () => {
+      const spy = vi.spyOn(service, 'resolve')
+
+      await service.dereference(context, `${did}#key`)
+      expect(spy).toHaveBeenCalledTimes(1)
+
+      await service.dereferenceVerificationMethod(context, `${did}#key`)
+      expect(spy).toHaveBeenCalledTimes(2)
+      spy.mockRestore()
+    })
+
+    it('does not refresh a cached document for a missing fragment', async () => {
+      await service.dereference(context, did)
+
+      expect(await service.dereference(context, `${did}#missing`)).toEqual(error('notFound'))
+      await expect(service.dereferenceVerificationMethod(context, `${did}#missing`)).rejects.toThrow(
+        `Unable to locate verification method with id '${did}#missing'`
+      )
+      expect(resolve).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns a verification method listed under an allowed purpose, with its did document', async () => {
+      const result = await service.dereferenceVerificationMethod(context, `${did}#key`, {
+        allowedPurposes: ['authentication'],
+      })
+
+      expect(result.verificationMethod.id).toBe('#key')
+      expect(result.didDocument.id).toBe(did)
+    })
+
+    it.each([`${did}#key`, `${did}/keys/1`, `${did}?key=2`, `${did}?key=2#a`])(
+      'returns the absolute id of the verification method %s, which the document may write relative',
+      async (didUrl) => {
+        expect((await service.dereferenceVerificationMethod(context, didUrl)).verificationMethodId).toBe(didUrl)
+      }
+    )
+
+    it.each([
+      ['a purpose it is not listed under', `${did}#key`, ['keyAgreement' as const]],
+      ['a service', `${did}#service`, undefined],
+      ['a bare did', did, undefined],
+    ])('does not return a verification method for %s', async (_, didUrl, allowedPurposes) => {
+      await expect(service.dereferenceVerificationMethod(context, didUrl, { allowedPurposes })).rejects.toThrow(
+        'Unable to locate verification method'
+      )
+    })
   })
 })

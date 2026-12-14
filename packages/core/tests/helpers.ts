@@ -52,7 +52,16 @@ import { anoncredsBundle } from '../../drizzle-storage/src/anoncreds/bundle'
 import type { AnyDrizzleDatabase } from '../../drizzle-storage/src/DrizzleStorageModuleConfig'
 import { didcommBundle } from '../../drizzle-storage/src/didcomm/bundle'
 import { agentDependencies, NodeInMemoryKeyManagementStorage, NodeKeyManagementService } from '../../node/src'
-import type { Agent, AgentDependencies, BaseEvent, InitConfig, InjectionToken, KeyDidCreateOptions } from '../src'
+import type {
+  Agent,
+  AgentDependencies,
+  BaseEvent,
+  DidDereferenceVerificationMethodOptions,
+  DidDocument,
+  InitConfig,
+  InjectionToken,
+  KeyDidCreateOptions,
+} from '../src'
 import { AgentConfig, AgentContext, DependencyManager, DidsApi, Kms, TypedArrayEncoder, X509Api } from '../src'
 import type { AgentModulesInput, EmptyModuleMap } from '../src/agent/AgentModules'
 import { DidKey } from '../src/modules/dids/methods/key'
@@ -837,6 +846,17 @@ export function mockProperty<T extends {}, K extends keyof T>(object: T, propert
   Object.defineProperty(object, property, { get: () => value })
 }
 
+/**
+ * Mocks `dereferenceVerificationMethod` with a mocked `resolveDidDocument`, so tests can still check how the document
+ * was resolved and looked up.
+ */
+export function mockDereferenceVerificationMethod(resolveDidDocument: (didUrl: string) => Promise<unknown>) {
+  return vi.fn(async (didUrl: string, { allowedPurposes }: DidDereferenceVerificationMethodOptions = {}) => {
+    const didDocument = (await resolveDidDocument(didUrl)) as DidDocument
+    return { verificationMethod: didDocument.getVerificationMethod(didUrl, allowedPurposes), didDocument }
+  })
+}
+
 export async function retryUntilResult<T, M extends () => Promise<T | null>>(
   method: M,
   {
@@ -891,7 +911,7 @@ export async function createDidKidVerificationMethod(agentContext: AgentContext,
   const didKey = DidKey.fromDid(did)
   const kid = `${did}#${didKey.publicJwk.fingerprint}`
 
-  const verificationMethod = didCreateResult.didState.didDocument?.dereferenceKey(kid, ['authentication'])
+  const verificationMethod = didCreateResult.didState.didDocument?.getVerificationMethod(kid, ['authentication'])
   if (!verificationMethod) throw new Error('No verification method found')
 
   return { did, kid, verificationMethod, publicJwk: PublicJwk.fromPublicJwk(publicJwk) }

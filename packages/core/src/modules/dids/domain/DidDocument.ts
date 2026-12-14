@@ -3,10 +3,12 @@ import { IsArray, IsOptional, IsString, ValidateNested } from 'class-validator'
 import { CredoError } from '../../../error'
 import { TypedArrayEncoder } from '../../../utils'
 import { JsonTransformer } from '../../../utils/JsonTransformer'
+import { areObjectsEqual } from '../../../utils/objectEquality'
 import { IsStringOrStringArray } from '../../../utils/transformers'
 import { Ed25519PublicJwk, P256PublicJwk, P384PublicJwk, PublicJwk, X25519PublicJwk } from '../../kms'
 import { findMatchingEd25519Key } from '../findMatchingEd25519Key'
 import { getPublicJwkFromVerificationMethod } from './key-type'
+import { toAbsoluteDidUrl, tryParseDid } from './parse'
 import type { DidDocumentService } from './service'
 import { DidCommV1Service, DidCommV2Service, IndyAgentService, NewDidCommV2Service } from './service'
 import { ServiceTransformer } from './service/ServiceTransformer'
@@ -109,43 +111,86 @@ export class DidDocument {
     }
   }
 
-  public dereferenceVerificationMethod(keyId: string) {
-    // TODO: once we use JSON-LD we should use that to resolve references in did documents.
-    // for now we check whether the key id ends with the keyId.
-    // so if looking for #123 and key.id is did:key:123#123, it is valid. But #123 as key.id is also valid
-    const verificationMethod = this.verificationMethod?.find((key) => this.matchKeyId(keyId, key.id))
+  /**
+   * Finds the verification method or service with this id, which may be relative to the document. Throws when two
+   * services have the id, a verification method and a service share it, or two verification methods with it differ.
+   */
+  public findResourceById(id: string): VerificationMethod | DidDocumentService | undefined {
+    const absoluteId = toAbsoluteDidUrl(this.id, id)
+    const services = this.service?.filter((service) => toAbsoluteDidUrl(this.id, service.id) === absoluteId) ?? []
 
-    if (!verificationMethod) {
-      throw new CredoError(`Unable to locate verification method with id '${keyId}'`)
+    // Repeated service ids must be an error even when identical: https://www.w3.org/TR/did-1.0/#services
+    if (services.length > 1) {
+      throw new CredoError(`Conflicting definitions of '${id}' in did document '${this.id}'`)
     }
 
-    return verificationMethod
+    return this.singleDefinition(id, absoluteId, [...this.verificationMethodsWithId(absoluteId), ...services])
   }
 
-  public dereferenceKey(keyId: string, allowedPurposes?: DidVerificationMethods[]) {
-    const allPurposes: DidVerificationMethods[] = [
-      'authentication',
-      'keyAgreement',
-      'assertionMethod',
-      'capabilityInvocation',
-      'capabilityDelegation',
-      'verificationMethod',
-    ]
+  /**
+   * Finds the verification method with this id, which may be relative to the document. Services are not searched, as
+   * DID Core 1.0 lets a service share the id of a verification method. Throws when methods with the id differ.
+   */
+  public findVerificationMethodById(id: string): VerificationMethod | undefined {
+    const absoluteId = toAbsoluteDidUrl(this.id, id)
+    return this.singleDefinition(id, absoluteId, this.verificationMethodsWithId(absoluteId))
+  }
 
-    const purposes = allowedPurposes ?? allPurposes
+  private verificationMethodsWithId(absoluteId: string): VerificationMethod[] {
+    return [
+      ...(this.verificationMethod ?? []),
+      ...(this.authentication ?? []),
+      ...(this.keyAgreement ?? []),
+      ...(this.assertionMethod ?? []),
+      ...(this.capabilityInvocation ?? []),
+      ...(this.capabilityDelegation ?? []),
+    ].filter(
+      (entry): entry is VerificationMethod =>
+        typeof entry !== 'string' && toAbsoluteDidUrl(this.id, entry.id) === absoluteId
+    )
+  }
 
-    for (const purpose of purposes) {
-      for (const key of this[purpose] ?? []) {
-        if (typeof key === 'string' && this.matchKeyId(keyId, key)) {
-          return this.dereferenceVerificationMethod(key)
-        }
-        if (typeof key !== 'string' && this.matchKeyId(keyId, key.id)) {
-          return key
+  /** A document may repeat a definition, but only with the same content. */
+  private singleDefinition<Definition extends VerificationMethod | DidDocumentService>(
+    id: string,
+    absoluteId: string,
+    definitions: Definition[]
+  ): Definition | undefined {
+    const [definition, ...repeats] = definitions
+    const content = (resource: unknown) => ({ ...JsonTransformer.toJSON(resource), id: absoluteId })
+    if (repeats.some((repeat) => !areObjectsEqual(content(definition), content(repeat)))) {
+      throw new CredoError(`Conflicting definitions of '${id}' in did document '${this.id}'`)
+    }
+
+    return definition
+  }
+
+  /**
+   * The verification method with this id, which may be relative to the document, listed under one of `allowedPurposes`
+   * when given. Throws when the document lacks it or defines it twice differently. This only looks in the document;
+   * dereference a method of another did with `DidsApi.dereferenceVerificationMethod`.
+   */
+  public getVerificationMethod(id: string, allowedPurposes?: DidVerificationMethods[]): VerificationMethod {
+    if (!allowedPurposes) {
+      const verificationMethod = this.findVerificationMethodById(id)
+      if (verificationMethod) return verificationMethod
+    } else {
+      const absoluteId = toAbsoluteDidUrl(this.id, id)
+      for (const purpose of allowedPurposes) {
+        for (const entry of this[purpose] ?? []) {
+          const entryId = typeof entry === 'string' ? entry : entry.id
+          if (toAbsoluteDidUrl(this.id, entryId) === absoluteId) return this.getEntry(entry)
         }
       }
     }
 
-    throw new CredoError(`Unable to locate verification method with id '${keyId}' in purposes ${purposes}`)
+    const inPurposes = allowedPurposes ? ` in purposes ${allowedPurposes}` : ''
+    const did = tryParseDid(toAbsoluteDidUrl(this.id, id))?.did
+    const ofOtherDid =
+      did && did !== this.id
+        ? `, as it names did '${did}' and not '${this.id}'. Dereference it with DidsApi.dereferenceVerificationMethod`
+        : ''
+    throw new CredoError(`Unable to locate verification method with id '${id}'${inPurposes}${ofOtherDid}`)
   }
 
   public findVerificationMethodsByPurpose(allowedPurposes: readonly DidVerificationMethods[]): VerificationMethod[] {
@@ -153,7 +198,7 @@ export class DidDocument {
 
     for (const purpose of allowedPurposes) {
       for (const entry of this[purpose] ?? []) {
-        methods.push(typeof entry === 'string' ? this.dereferenceVerificationMethod(entry) : entry)
+        methods.push(this.getEntry(entry))
       }
     }
 
@@ -171,14 +216,12 @@ export class DidDocument {
     return this.findVerificationMethodsByPurpose(allowedPurposes).filter((method) => acceptedTypes.has(method.type))
   }
 
-  private matchKeyId(externalKeyId: string, didDocumentKeyId: string) {
-    // Compact is did removed from start but only if it matches the id of this document.
-    const compactExternalKeyId = externalKeyId.startsWith(this.id) ? externalKeyId.slice(this.id.length) : externalKeyId
-    const compactDidDocumentKeyId = didDocumentKeyId.startsWith(this.id)
-      ? didDocumentKeyId.slice(this.id.length)
-      : didDocumentKeyId
+  /** An embedded method is returned as listed, but still looked up so a conflicting definition is rejected. */
+  private getEntry(entry: string | VerificationMethod) {
+    if (typeof entry === 'string') return this.getVerificationMethod(entry)
 
-    return compactExternalKeyId === compactDidDocumentKeyId
+    this.getVerificationMethod(entry.id)
+    return entry
   }
 
   public findVerificationMethodByPublicKey(publicJwk: PublicJwk, allowedPurposes?: DidVerificationMethods[]) {
@@ -195,7 +238,7 @@ export class DidDocument {
 
     for (const purpose of purposes) {
       for (const key of this[purpose] ?? []) {
-        const verificationMethod = typeof key === 'string' ? this.dereferenceVerificationMethod(key) : key
+        const verificationMethod = typeof key === 'string' ? this.getVerificationMethod(key) : key
         if (getPublicJwkFromVerificationMethod(verificationMethod).equals(publicJwk)) return verificationMethod
       }
     }
@@ -281,7 +324,7 @@ export class DidDocument {
     }> = []
     const seenVerificationMethodIds: string[] = []
     for (const keyRef of this.keyAgreement ?? []) {
-      const verificationMethod = typeof keyRef === 'string' ? this.dereferenceVerificationMethod(keyRef) : keyRef
+      const verificationMethod = typeof keyRef === 'string' ? this.getVerificationMethod(keyRef) : keyRef
       if (seenVerificationMethodIds.includes(verificationMethod.id)) continue
 
       const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
@@ -333,7 +376,7 @@ export class DidDocument {
           if (seenFingerprints.includes(publicJwk.fingerprint)) continue
 
           const verificationMethod = [...(this.verificationMethod ?? []), ...(this.authentication ?? [])]
-            .map((v) => (typeof v === 'string' ? this.dereferenceVerificationMethod(v) : v))
+            .map((v) => (typeof v === 'string' ? this.getVerificationMethod(v) : v))
             .find((v) => {
               const vPublicJwk = getPublicJwkFromVerificationMethod(v)
               return vPublicJwk.equals(publicJwk)
@@ -351,7 +394,7 @@ export class DidDocument {
         }
       } else if (service instanceof DidCommV1Service) {
         for (const recipientKey of service.recipientKeys) {
-          const verificationMethod = this.dereferenceKey(recipientKey, ['authentication', 'keyAgreement'])
+          const verificationMethod = this.getVerificationMethod(recipientKey, ['authentication', 'keyAgreement'])
           const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
 
           if (!publicJwk.is(Ed25519PublicJwk, X25519PublicJwk)) {

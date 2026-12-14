@@ -148,6 +148,7 @@ export class DidCommProofsApi<PPs extends DidCommProofProtocol[]> implements Did
       goal: options.goal,
       comment: options.comment,
       parentThreadId: options.parentThreadId,
+      metadata: options.metadata,
     })
 
     const outboundMessageContext = await getOutboundDidCommMessageContext(this.agentContext, {
@@ -179,6 +180,7 @@ export class DidCommProofsApi<PPs extends DidCommProofProtocol[]> implements Did
       goalCode: options.goalCode,
       comment: options.comment,
       parentThreadId: options.parentThreadId,
+      metadata: options.metadata,
     })
   }
 
@@ -288,6 +290,7 @@ export class DidCommProofsApi<PPs extends DidCommProofProtocol[]> implements Did
       proofFormats: options.proofFormats,
       autoAcceptProof: options.autoAcceptProof,
       parentThreadId: options.parentThreadId,
+      metadata: options.metadata,
       comment: options.comment,
       goalCode: options.goalCode,
       goal: options.goal,
@@ -427,6 +430,7 @@ export class DidCommProofsApi<PPs extends DidCommProofProtocol[]> implements Did
       autoAcceptProof: options.autoAcceptProof,
       comment: options.comment,
       parentThreadId: options.parentThreadId,
+      metadata: options.metadata,
       goalCode: options.goalCode,
       goal: options.goal,
       willConfirm: options.willConfirm,

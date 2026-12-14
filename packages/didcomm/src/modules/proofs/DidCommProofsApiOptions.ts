@@ -1,3 +1,4 @@
+import type { MetadataBase } from '@credo-ts/core'
 import type { DidCommProofFormatCredentialForRequestPayload, DidCommProofFormatPayload } from './formats'
 import type { DidCommAutoAcceptProof } from './models'
 import type { DidCommProofProtocol } from './protocol/DidCommProofProtocol'
@@ -49,6 +50,7 @@ export interface ProposeProofOptions<PPs extends DidCommProofProtocol[] = DidCom
   proofFormats: DidCommProofFormatPayload<ProofFormatsFromProtocols<PPs>, 'createProposal'>
 
   parentThreadId?: string
+  metadata?: MetadataBase
 }
 
 /**
@@ -86,6 +88,7 @@ export interface CreateProofRequestOptions<PPs extends DidCommProofProtocol[] = 
   proofFormats: DidCommProofFormatPayload<ProofFormatsFromProtocols<PPs>, 'createRequest'>
 
   parentThreadId?: string
+  metadata?: MetadataBase
 
   /** @default true */
   willConfirm?: boolean
@@ -143,6 +146,7 @@ export interface CreateProofProposalOptions<PPs extends DidCommProofProtocol[] =
   proofFormats: DidCommProofFormatPayload<ProofFormatsFromProtocols<PPs>, 'createProposal'>
   goalCode?: string
   parentThreadId?: string
+  metadata?: MetadataBase
 }
 
 /**

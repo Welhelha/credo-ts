@@ -4,7 +4,9 @@ import { Agent } from '../../../agent/Agent'
 import { JwsService, Jwt } from '../../../crypto'
 import { CredoError } from '../../../error'
 import { KeyManagementApi, KnownJwaSignatureAlgorithms, PublicJwk } from '../../../modules/kms'
-import { DidKey, parseDid } from '../../dids'
+import { JsonEncoder } from '../../../utils'
+import { DidDocument, DidKey, getJsonWebKey2020, parseDid, VerificationMethod } from '../../dids'
+import { getIssuerDidUrl } from '../../sd-jwt-vc/utils'
 import { X509Certificate, X509Service } from '../../x509'
 import type { CreateTokenStatusListOptions, UpdateTokenStatusListOptions } from '../TokenStatusListOptions'
 import { TokenStatusListService } from '../TokenStatusListService'
@@ -182,6 +184,38 @@ describe('TokenStatusListService', () => {
         })
       ).resolves.toBeTruthy()
     })
+
+    test('writes the full did url as kid when the verification method id is not a fragment', async () => {
+      const did = 'did:web:status-issuer.example'
+      const verificationMethodId = `${did}/keys/1`
+      const pathKey = await kms.createKey({ type: { kty: 'EC', crv: 'P-256' } })
+      await agent.dids.import({
+        did,
+        didDocument: new DidDocument({
+          id: did,
+          verificationMethod: [
+            new VerificationMethod(
+              getJsonWebKey2020({ did, verificationMethodId, publicJwk: PublicJwk.fromPublicJwk(pathKey.publicJwk) })
+            ),
+          ],
+          assertionMethod: [verificationMethodId],
+        }),
+        keys: [{ didDocumentRelativeKeyId: '/keys/1', kmsKeyId: pathKey.keyId }],
+      })
+
+      const result = await tokenStatusListService.createTokenStatusList(agentContext, {
+        format: 'jwt',
+        alg: KnownJwaSignatureAlgorithms.ES256,
+        statusList: { statusListLength: 16, bitsPerStatus: 1 },
+        statusListUri: 'https://example.com/status/2',
+        signer: { method: 'did', didUrl: verificationMethodId },
+      })
+
+      const { header, payload } = Jwt.fromSerializedJwt(result.statusList as string)
+      expect(header.kid).toStrictEqual(verificationMethodId)
+      // The did url a verifier builds from iss and kid
+      expect(getIssuerDidUrl(payload.iss as string, header.kid)).toStrictEqual(verificationMethodId)
+    })
   })
 
   test('create token status list with invalid did', async () => {
@@ -200,7 +234,7 @@ describe('TokenStatusListService', () => {
     } satisfies CreateTokenStatusListOptions
 
     await expect(tokenStatusListService.createTokenStatusList(agentContext, options)).rejects.toThrow(
-      "Error parsing did 'did:invalid'"
+      "Unable to dereference did url 'did:invalid': invalidDidUrl"
     )
   })
 
@@ -261,6 +295,76 @@ describe('TokenStatusListService', () => {
       // Verify the status was updated
       const cwt = StatusListCwt.fromToken(result.statusList as Uint8Array)
       expect(cwt.payload.statusList.getStatus(3)).toBe(1)
+    })
+
+    test('takes the kid and iss of a JWT status list from the signer, not from the previous token', async () => {
+      const { statusList } = await tokenStatusListService.createTokenStatusList(agentContext, {
+        format: 'jwt',
+        alg: KnownJwaSignatureAlgorithms.ES256,
+        statusList: { statusListLength: 16, bitsPerStatus: 1 },
+        statusListUri: 'https://example.com/status/1',
+        signer: { method: 'did', didUrl },
+      })
+      // An older release wrote this kid for a did signer
+      const [encodedHeader, encodedPayload, signature] = (statusList as string).split('.')
+      const previousToken = [
+        JsonEncoder.toBase64Url({ ...JsonEncoder.fromBase64Url(encodedHeader), kid: '#undefined' }),
+        JsonEncoder.toBase64Url({ ...JsonEncoder.fromBase64Url(encodedPayload), iss: 'did:example:previous' }),
+        signature,
+      ].join('.')
+
+      const result = await tokenStatusListService.updateTokenStatusList(agentContext, {
+        format: 'jwt',
+        alg: KnownJwaSignatureAlgorithms.ES256,
+        token: previousToken,
+        status: { index: 3, status: StatusType.Invalid },
+        signer: { method: 'did', didUrl },
+      })
+
+      const { header, payload } = Jwt.fromSerializedJwt(result.statusList as string)
+      expect(header.kid).toStrictEqual(`#${parseDid(didUrl).fragment}`)
+      expect(payload.iss).toStrictEqual(parseDid(didUrl).did)
+      await expect(
+        agentContext.dependencyManager.resolve(JwsService).verifyJws(agentContext, {
+          jws: result.statusList as string,
+          resolveJwsSigner: () => ({ method: 'did', didUrl, jwk: key }),
+        })
+      ).resolves.toMatchObject({ isValid: true })
+    })
+
+    test('creates and updates a JWT status list with an x5c signer', async () => {
+      const x5c = [certificate.toString('base64')]
+      const { statusList } = await tokenStatusListService.createTokenStatusList(agentContext, {
+        format: 'jwt',
+        alg: KnownJwaSignatureAlgorithms.ES256,
+        statusList: { statusListLength: 16, bitsPerStatus: 1 },
+        statusListUri: 'https://example.com/status/1',
+        signer: { method: 'x5c', x5c: [certificate] },
+      })
+      const created = Jwt.fromSerializedJwt(statusList as string)
+      expect(created.header.x5c).toStrictEqual(x5c)
+      expect(created.header.kid).toBeUndefined()
+      expect(created.payload.iss).toBeUndefined()
+
+      const result = await tokenStatusListService.updateTokenStatusList(agentContext, {
+        format: 'jwt',
+        alg: KnownJwaSignatureAlgorithms.ES256,
+        token: statusList as string,
+        status: { index: 3, status: StatusType.Invalid },
+        signer: { method: 'x5c', x5c: [certificate] },
+      })
+
+      const { header, payload } = Jwt.fromSerializedJwt(result.statusList as string)
+      expect(header.x5c).toStrictEqual(x5c)
+      expect(header.kid).toBeUndefined()
+      expect(payload.iss).toBeUndefined()
+      await expect(
+        agentContext.dependencyManager.resolve(JwsService).verifyJws(agentContext, {
+          jws: result.statusList as string,
+          resolveJwsSigner: () => ({ method: 'x5c', x5c, jwk: key }),
+          trustedCertificates: [certificate],
+        })
+      ).resolves.toMatchObject({ isValid: true })
     })
 
     test('throws error when updating with invalid token type', async () => {

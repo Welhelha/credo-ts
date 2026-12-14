@@ -1,3 +1,4 @@
+import type { MetadataBase } from '@credo-ts/core'
 import type { DidCommMessage } from '../../../DidCommMessage'
 import type { DidCommConnectionRecord } from '../../connections'
 import type {
@@ -91,6 +92,7 @@ export interface CreateProofProposalOptions<PFs extends DidCommProofFormatServic
   connectionRecord?: DidCommConnectionRecord
   proofFormats: DidCommProofFormatPayload<ExtractProofFormats<PFs>, 'createProposal'>
   parentThreadId?: string
+  metadata?: MetadataBase
 }
 
 export interface AcceptProofProposalOptions<PFs extends DidCommProofFormatService[]> extends BaseOptions {
@@ -114,6 +116,7 @@ export interface CreateProofRequestOptions<PFs extends DidCommProofFormatService
   connectionRecord?: DidCommConnectionRecord
   proofFormats: DidCommProofFormatPayload<ExtractProofFormats<PFs>, 'createRequest'>
   parentThreadId?: string
+  metadata?: MetadataBase
 
   /** @default true */
   willConfirm?: boolean

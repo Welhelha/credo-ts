@@ -233,6 +233,34 @@ describe('V2CredentialProtocolOffer', () => {
       )
     })
 
+    test('stores the metadata on the record before it is saved and the first state changed event is emitted', async () => {
+      const metadata = { '_myModule/context': { flowId: 'flow-id' } }
+      const metadataOnSave = vi.fn()
+      mockFunction(credentialRepository.save).mockImplementation(async (_, record) =>
+        metadataOnSave({ ...record.metadata.data })
+      )
+      const metadataOnEvent = vi.fn()
+      const listener = (event: DidCommCredentialStateChangedEvent) =>
+        metadataOnEvent({ ...event.payload.credentialExchangeRecord.metadata.data })
+      eventEmitter.on<DidCommCredentialStateChangedEvent>(
+        DidCommCredentialEventTypes.DidCommCredentialStateChanged,
+        listener
+      )
+
+      const { credentialExchangeRecord } = await credentialProtocol.createOffer(agentContext, {
+        ...offerOptions,
+        metadata,
+      })
+
+      expect(credentialExchangeRecord.metadata.get('_myModule/context')).toEqual({ flowId: 'flow-id' })
+      expect(metadataOnSave).toHaveBeenCalledWith(metadata)
+      eventEmitter.off<DidCommCredentialStateChangedEvent>(
+        DidCommCredentialEventTypes.DidCommCredentialStateChanged,
+        listener
+      )
+      expect(metadataOnEvent).toHaveBeenCalledWith(metadata)
+    })
+
     test('sends no parent thread when none is given', async () => {
       const { message, credentialExchangeRecord } = await credentialProtocol.createOffer(agentContext, offerOptions)
 

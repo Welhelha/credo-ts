@@ -1,7 +1,9 @@
 import {
   DidDocument,
-  type DidResolverService,
+  type DidRepository,
+  DidResolverService,
   DidsApi,
+  DidsModuleConfig,
   InjectionSymbols,
   JsonEncoder,
   Kms,
@@ -618,12 +620,59 @@ describe('DidCommV2EnvelopeService (Askar round-trip)', () => {
         ],
       })
       const resolver = new DidCommV2KeyResolver({
-        resolveDidDocument: async () => didDocument,
+        dereferenceVerificationMethod: async () => ({
+          verificationMethod: didDocument.getVerificationMethod(skid, ['keyAgreement']),
+          didDocument,
+        }),
       } as unknown as DidResolverService)
 
       const senderKey = await resolver.resolveSenderKey(agentContext, skid)
 
       expect(senderKey?.keyId).toBe(skid)
+    })
+
+    it.each(['did:example:alice?versionId=2#key-x25519-1', 'did:example:alice?versionTime=2021-01-01T00:00:00Z'])(
+      'does not resolve the skid %s, as its query could select another version',
+      async (skid) => {
+        const resolve = vi.fn()
+        const didResolverService = new DidResolverService(
+          testLogger,
+          new DidsModuleConfig({ resolvers: [{ supportedMethods: ['example'], allowsCaching: false, resolve }] }),
+          {} as DidRepository
+        )
+
+        const sender = await new DidCommV2KeyResolver(didResolverService).resolveSender(agentContext, skid)
+
+        expect(sender).toBeNull()
+        expect(resolve).not.toHaveBeenCalled()
+      }
+    )
+
+    it("resolves only the did of a skid, so a method's own query cannot select another version", async () => {
+      const did = 'did:example:alice'
+      const queryId = `${did}?key=x25519`
+      const didDocument = new DidDocument({
+        id: did,
+        keyAgreement: [
+          new VerificationMethod({
+            id: queryId,
+            type: 'JsonWebKey2020',
+            controller: did,
+            publicKeyJwk: recipientKey.toJson(),
+          }),
+        ],
+      })
+      const resolve = vi.fn().mockResolvedValue({ didDocument, didDocumentMetadata: {}, didResolutionMetadata: {} })
+      const didResolverService = new DidResolverService(
+        testLogger,
+        new DidsModuleConfig({ resolvers: [{ supportedMethods: ['example'], allowsCaching: false, resolve }] }),
+        {} as DidRepository
+      )
+      const resolver = new DidCommV2KeyResolver(didResolverService)
+
+      expect(await resolver.resolveSender(agentContext, `${did}?versionNumber=1#key-x25519`)).toBeNull()
+      expect((await resolver.resolveSender(agentContext, queryId))?.did).toBe(did)
+      for (const [, resolvedDid] of resolve.mock.calls) expect(resolvedDid).toBe(did)
     })
 
     it('does not use the kid of a published jwk as the KMS key id of a created did', async () => {

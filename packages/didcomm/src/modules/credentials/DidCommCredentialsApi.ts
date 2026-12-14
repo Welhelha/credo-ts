@@ -154,6 +154,7 @@ export class DidCommCredentialsApi<CPs extends DidCommCredentialProtocol[]> impl
       goalCode: options.goalCode,
       goal: options.goal,
       parentThreadId: options.parentThreadId,
+      metadata: options.metadata,
     })
 
     const outboundMessageContext = await getOutboundDidCommMessageContext(this.agentContext, {
@@ -280,6 +281,7 @@ export class DidCommCredentialsApi<CPs extends DidCommCredentialProtocol[]> impl
       goalCode: options.goalCode,
       goal: options.goal,
       parentThreadId: options.parentThreadId,
+      metadata: options.metadata,
     })
 
     this.logger.debug('Offer Message successfully created; message= ', message)
@@ -414,6 +416,7 @@ export class DidCommCredentialsApi<CPs extends DidCommCredentialProtocol[]> impl
       goalCode: options.goalCode,
       goal: options.goal,
       parentThreadId: options.parentThreadId,
+      metadata: options.metadata,
     })
 
     this.logger.debug('Offer Message successfully created', { message })

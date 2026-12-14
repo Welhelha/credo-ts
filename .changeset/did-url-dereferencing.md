@@ -1,0 +1,5 @@
+---
+'@credo-ts/core': minor
+---
+
+Add DID URL dereferencing following DID Core 1.0. `DidsApi.dereference(didUrl)` returns the verification method, service or document a DID URL names, with errors in `dereferencingMetadata`. `DidsApi.dereferenceVerificationMethod(didUrl, { allowedPurposes })` returns the method, its absolute `verificationMethodId` and the DID document, and throws a `DidDereferencingError` with a `code` such as `notFound` or `invalidDidUrl`. By default only the DID is resolved and the whole DID URL is looked up as an id, so a path or query in a key id from a peer cannot select an older document or skip the cache. Set `allowDocumentSelection: true` to let the path and query select the document. `versionId`, `versionTime`, `service`, `relativeRef` and `hl` return `featureNotSupported`. `resolve` no longer uses the cache or a local DID record for a DID URL with a path or query. `toAbsoluteDidUrl(did, reference)` turns a reference relative to a DID document, such as `#key-1` or `keys/1`, into an absolute DID URL.

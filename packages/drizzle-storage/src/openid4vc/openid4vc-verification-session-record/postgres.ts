@@ -44,6 +44,9 @@ export const openId4VcVerificationSession = pgTable(
     authorizationResponsePayload: jsonb(
       'authorization_response_payload'
     ).$type<OpenId4VpAuthorizationResponsePayload>(),
+    rawInvalidAuthorizationResponsePayload: jsonb('raw_invalid_authorization_response_payload').$type<
+      Record<string, unknown>
+    >(),
     presentationDuringIssuanceSession: text('presentation_during_issuance_session'),
     openId4VpVersion: text('openid4vp_version').$type<OpenId4VpVersion>(),
     responseEncryptionKey: jsonb('response_encryption_key').$type<Kms.KmsKeyReference>(),

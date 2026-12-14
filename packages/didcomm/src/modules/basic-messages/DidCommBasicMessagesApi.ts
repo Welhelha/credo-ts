@@ -42,11 +42,13 @@ export class DidCommBasicMessagesApi {
    *
    * @param connectionId Connection Id
    * @param message Message contents
+   * @param parentThreadId Thread id of the parent thread, if any
+   * @param lang Language of the message contents, such as `en`. Omitted, the message gives no language.
    * @throws {RecordNotFoundError} If connection is not found
    * @throws {MessageSendingError} If message is undeliverable
    * @returns the created record
    */
-  public async sendMessage(connectionId: string, message: string, parentThreadId?: string) {
+  public async sendMessage(connectionId: string, message: string, parentThreadId?: string, lang?: string) {
     const connection = await this.connectionService.getById(this.agentContext, connectionId)
 
     const useBmV2 =
@@ -55,8 +57,8 @@ export class DidCommBasicMessagesApi {
       connection.didcommVersion === 'v2'
 
     const { message: basicMessage, record: basicMessageRecord } = useBmV2
-      ? await this.basicMessageV2Service.createMessage(this.agentContext, message, connection, parentThreadId)
-      : await this.basicMessageService.createMessage(this.agentContext, message, connection, parentThreadId)
+      ? await this.basicMessageV2Service.createMessage(this.agentContext, message, connection, parentThreadId, lang)
+      : await this.basicMessageService.createMessage(this.agentContext, message, connection, parentThreadId, lang)
 
     const outboundMessageContext = new DidCommOutboundMessageContext(basicMessage, {
       agentContext: this.agentContext,

@@ -68,4 +68,20 @@ describe('DidCommModuleConfig', () => {
       expect(config.v2DefaultAnoncryptContentEncryption).toBe('XC20P')
     })
   })
+
+  describe.each(['maxV1EnvelopeRecipients', 'maxV2EnvelopeRecipients'] as const)('%s', (name) => {
+    test('defaults to 8', () => {
+      expect(new DidCommModuleConfig()[name]).toBe(8)
+      expect(new DidCommModuleConfig({ [name]: undefined })[name]).toBe(8)
+    })
+
+    test('accepts a positive integer', () => {
+      expect(new DidCommModuleConfig({ [name]: 1 })[name]).toBe(1)
+    })
+
+    // NaN is the dangerous value: no recipient count is more than NaN, so the limit would be off
+    test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('throws for %s', (value) => {
+      expect(() => new DidCommModuleConfig({ [name]: value })).toThrow(`${name} must be a positive integer`)
+    })
+  })
 })

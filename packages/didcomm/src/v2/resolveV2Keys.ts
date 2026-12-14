@@ -1,19 +1,20 @@
 import {
   AgentContext,
+  type DidDocument,
   DidKey,
   DidResolverService,
   DidsApi,
+  getDidDocumentKeyForVerificationMethod,
+  getLongFormDidPeer4,
   getPublicJwkFromVerificationMethod,
   injectable,
+  isShortFormDidPeer4,
   Kms,
   parseDid,
   RecordNotFoundError,
-} from '@credo-ts/core'
-import {
-  getResolvedDidcommServiceWithSigningKeyId,
   toAbsoluteDidUrl,
-  toKeyAgreement,
-} from '../modules/connections/services/helpers'
+} from '@credo-ts/core'
+import { getResolvedDidcommServiceWithSigningKeyId, toKeyAgreement } from '../modules/connections/services/helpers'
 import { DidCommOutOfBandRole } from '../modules/oob/domain/DidCommOutOfBandRole'
 import { DidCommOutOfBandRepository } from '../modules/oob/repository/DidCommOutOfBandRepository'
 import { DidCommOutOfBandRecordMetadataKeys } from '../modules/oob/repository/outOfBandRecordMetadataTypes'
@@ -24,6 +25,14 @@ import type { DidCommV2EncryptedMessage, DidCommV2KeyAgreementJwk } from './type
 type ResolvedRecipientKey = {
   recipientKey: DidCommV2KeyAgreementJwk & { keyId: string }
   matchedKid: string
+  /** Our DID in the form of its record, when the kid names it in the other did:peer:4 form */
+  recipientDid?: string
+}
+
+type ResolvedSender = {
+  publicJwk: Kms.PublicJwk
+  /** The sender DID in the form of its record, when the skid names it in the other did:peer:4 form */
+  did: string
 }
 
 function toKeyAgreementWithKeyId(
@@ -79,23 +88,37 @@ export class DidCommV2KeyResolver {
    * Used for ECDH-1PU authcrypt verification.
    */
   public async resolveSenderKey(agentContext: AgentContext, skid: string): Promise<Kms.PublicJwk | null> {
+    return (await this.resolveSender(agentContext, skid))?.publicJwk ?? null
+  }
+
+  /**
+   * Resolve the sender key and the sender DID from skid (DID URL).
+   *
+   * A peer may name its did:peer:4 in the short form after it sent the long form. The short form resolves
+   * from the stored long form, which its document names in `alsoKnownAs`. A bare DID as skid takes the only keyAgreement
+   * key of its document.
+   */
+  public async resolveSender(agentContext: AgentContext, skid: string): Promise<ResolvedSender | null> {
     if (!skid.startsWith('did:')) return null
 
     try {
-      const didOnly = skid.includes('#') ? skid.split('#')[0] : skid
-      const didDocument = await this.didResolverService.resolveDidDocument(agentContext, didOnly)
-
+      let didDocument: DidDocument
       let senderJwk: Kms.PublicJwk | undefined
       let vmId: string | undefined
 
-      if (skid.includes('#')) {
-        const vm = didDocument.dereferenceKey(skid, ['keyAgreement'])
-        senderJwk = getPublicJwkFromVerificationMethod(vm)
-        vmId = typeof vm === 'object' && vm !== null && 'id' in vm ? (vm as { id: string }).id : undefined
+      if (parseDid(skid).did !== skid) {
+        const dereferenced = await this.didResolverService.dereferenceVerificationMethod(agentContext, skid, {
+          allowedPurposes: ['keyAgreement'],
+        })
+        didDocument = dereferenced.didDocument
+        senderJwk = getPublicJwkFromVerificationMethod(dereferenced.verificationMethod)
+        vmId = dereferenced.verificationMethod.id
       } else {
+        didDocument = await this.didResolverService.resolveDidDocument(agentContext, skid)
         const kaVms = didDocument.keyAgreement
         if (kaVms?.length === 1) {
-          const ka = typeof kaVms[0] === 'string' ? didDocument.dereferenceKey(kaVms[0], ['keyAgreement']) : kaVms[0]
+          const ka =
+            typeof kaVms[0] === 'string' ? didDocument.getVerificationMethod(kaVms[0], ['keyAgreement']) : kaVms[0]
           senderJwk = getPublicJwkFromVerificationMethod(ka)
           vmId = typeof ka === 'object' && ka !== null && 'id' in ka ? (ka as { id: string }).id : undefined
         }
@@ -103,10 +126,39 @@ export class DidCommV2KeyResolver {
 
       if (!senderJwk) return null
 
-      if (vmId) senderJwk.keyId = toAbsoluteDidUrl(didOnly, vmId)
-      return senderJwk
+      // The rest of the agent names a did:peer:4 by its long form, also when the skid has the short form
+      const senderDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
+      if (vmId) senderJwk.keyId = toAbsoluteDidUrl(senderDid, vmId)
+      return { publicJwk: senderJwk, did: senderDid }
     } catch {
       return null
+    }
+  }
+
+  /**
+   * The document of a DID, and the DID in the form of its stored record. The records of the agent, such as a
+   * connection, name a did:peer:4 by its long form.
+   */
+  public async resolveDidDocument(
+    agentContext: AgentContext,
+    did: string
+  ): Promise<{ didDocument: DidDocument; did: string }> {
+    const didDocument = await this.didResolverService.resolveDidDocument(agentContext, did)
+    return { didDocument, did: getLongFormDidPeer4(didDocument) ?? did }
+  }
+
+  /**
+   * The DID in the form of its stored record: the long form, when `did` is the short form of a did:peer:4
+   * that the agent holds.
+   */
+  public async toRecordFormDid(agentContext: AgentContext, did: string): Promise<string> {
+    // Only a short form has another record form, and resolving any other DID could reach the network
+    if (!isShortFormDidPeer4(did)) return did
+
+    try {
+      return (await this.resolveDidDocument(agentContext, did)).did
+    } catch {
+      return did
     }
   }
 
@@ -122,13 +174,18 @@ export class DidCommV2KeyResolver {
     try {
       const dids = agentContext.resolve(DidsApi)
       const { didDocument, keys } = await dids.resolveCreatedDidDocumentWithKeys(didOnly)
-      const verificationMethod = didDocument.dereferenceKey(keyRef, ['keyAgreement'])
+      const verificationMethod = didDocument.getVerificationMethod(keyRef, ['keyAgreement'])
       const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
 
-      const key = keys?.find(({ didDocumentRelativeKeyId }) => verificationMethod.id.endsWith(didDocumentRelativeKeyId))
+      const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
 
       const keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
-      return { recipientKey: toKeyAgreementWithKeyId(publicJwk, keyId, key?.kmsBackend), matchedKid: kid }
+      return {
+        recipientKey: toKeyAgreementWithKeyId(publicJwk, keyId, key?.kmsBackend),
+        matchedKid: kid,
+        // The rest of the agent names a did:peer:4 by its long form, also when the kid has the short form
+        recipientDid: getLongFormDidPeer4(didDocument) ?? didOnly,
+      }
     } catch {
       return null
     }
@@ -149,7 +206,11 @@ export class DidCommV2KeyResolver {
       const kidPublicJwk = kid.startsWith('did:key:')
         ? DidKey.fromDid(kid).publicJwk
         : getPublicJwkFromVerificationMethod(
-            (await this.didResolverService.resolveDidDocument(agentContext, kid)).dereferenceKey(kid, ['keyAgreement'])
+            (
+              await this.didResolverService.dereferenceVerificationMethod(agentContext, kid, {
+                allowedPurposes: ['keyAgreement'],
+              })
+            ).verificationMethod
           )
       const mediatorRoutingRepository = agentContext.dependencyManager.resolve(DidCommMediatorRoutingRepository)
 
@@ -202,7 +263,7 @@ export class DidCommV2KeyResolver {
 
         if (vmJwk.fingerprint !== kidPublicJwk.fingerprint) continue
 
-        const key = keys?.find(({ didDocumentRelativeKeyId }) => vm.id.endsWith(didDocumentRelativeKeyId))
+        const key = getDidDocumentKeyForVerificationMethod(didDocument, vm, keys)
         const keyId = key?.kmsKeyId ?? vmJwk.legacyKeyId
         return { recipientKey: toKeyAgreementWithKeyId(vmJwk, keyId, key?.kmsBackend), matchedKid: kid }
       }

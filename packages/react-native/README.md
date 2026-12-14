@@ -2,14 +2,14 @@
   <br />
   <img
     alt="Credo Logo"
-    src="https://github.com/openwallet-foundation/credo-ts/blob/c7886cb8377ceb8ee4efe8d264211e561a75072d/images/credo-logo.png"
+    src="https://github.com/digital-credential-frameworks/credo-ts/blob/c7886cb8377ceb8ee4efe8d264211e561a75072d/images/credo-logo.png"
     height="250px"
   />
 </p>
 <h1 align="center"><b>Credo - React Native</b></h1>
 <p align="center">
   <a
-    href="https://raw.githubusercontent.com/openwallet-foundation/credo-ts/main/LICENSE"
+    href="https://raw.githubusercontent.com/digital-credential-frameworks/credo-ts/main/LICENSE"
     ><img
       alt="License"
       src="https://img.shields.io/badge/License-Apache%202.0-blue.svg"
@@ -28,4 +28,4 @@
 </p>
 <br />
 
-Credo React Native provides platform specific dependencies to run Credo in [React Native](https://reactnative.dev). See the [Getting Started Guide](https://github.com/openwallet-foundation/credo-ts#getting-started) for installation instructions.
+Credo React Native provides platform specific dependencies to run Credo in [React Native](https://reactnative.dev). See the [Getting Started Guide](https://github.com/digital-credential-frameworks/credo-ts#getting-started) for installation instructions.

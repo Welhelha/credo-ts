@@ -1,5 +1,12 @@
-import type { TagsBase } from '@credo-ts/core'
-import { BaseRecord, CredoError, createRecordEncodingSchema, utils, zJsonTransformerClass } from '@credo-ts/core'
+import type { MetadataBase, TagsBase } from '@credo-ts/core'
+import {
+  BaseRecord,
+  CredoError,
+  createRecordEncodingSchema,
+  Metadata,
+  utils,
+  zJsonTransformerClass,
+} from '@credo-ts/core'
 import { z } from 'zod'
 import type { DidCommCredentialRole } from '../models'
 import type { DidCommAutoAcceptCredential } from '../models/DidCommCredentialAutoAcceptType'
@@ -15,6 +22,7 @@ export interface DidCommCredentialExchangeRecordProps {
   connectionId?: string
   threadId: string
   parentThreadId?: string
+  metadata?: MetadataBase
   protocolVersion: string
 
   tags?: CustomDidCommCredentialExchangeTags
@@ -99,6 +107,7 @@ export class DidCommCredentialExchangeRecord extends BaseRecord<
       this.connectionId = props.connectionId
       this.threadId = props.threadId
       this.parentThreadId = props.parentThreadId
+      if (props.metadata) this.metadata = new Metadata({ ...props.metadata })
       this.protocolVersion = props.protocolVersion
       this._tags = props.tags ?? {}
 

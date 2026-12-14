@@ -13,7 +13,7 @@ services:
       retries: 20
 
   redis:
-    image: valkey/valkey:9.2.1
+    image: valkey/valkey:9.2.2
     ports:
       - '6379:6379'
     healthcheck:
