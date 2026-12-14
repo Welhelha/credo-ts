@@ -17,6 +17,12 @@ const mldsa44CryptosuiteInfo = {
   supportedPublicJwkTypes: [MlDsa44PublicJwk],
 } satisfies W3cDataIntegrityCryptosuiteInfo
 
+const mldsa65CryptosuiteInfo = {
+  ...cryptosuiteInfo,
+  cryptosuite: 'mldsa65-jcs-2024',
+  supportedPublicJwkTypes: [MlDsa65PublicJwk],
+} satisfies W3cDataIntegrityCryptosuiteInfo
+
 describe('W3cDataIntegrityCryptosuiteRegistry', () => {
   test('returns registered cryptosuite by name', () => {
     const registry = new W3cDataIntegrityCryptosuiteRegistry([cryptosuiteInfo])
@@ -49,6 +55,26 @@ describe('W3cDataIntegrityCryptosuiteRegistry', () => {
     expect(registry.getAllByPublicJwkType(mldsa65)).toEqual([])
     expect(registry.getAllByPublicJwkType(MlDsa65PublicJwk)).toEqual([])
     expect(registry.getByCryptosuite('mldsa44-jcs-2024')).toEqual(mldsa44CryptosuiteInfo)
+  })
+
+  test('returns the ML-DSA-65 cryptosuite only for ML-DSA-65 keys', () => {
+    const registry = new W3cDataIntegrityCryptosuiteRegistry([mldsa65CryptosuiteInfo])
+    const mldsa44 = PublicJwk.fromUnknown({
+      kty: 'AKP',
+      alg: 'ML-DSA-44',
+      pub: TypedArrayEncoder.toBase64Url(new Uint8Array(1312).fill(1)),
+    })
+    const mldsa65 = PublicJwk.fromUnknown({
+      kty: 'AKP',
+      alg: 'ML-DSA-65',
+      pub: TypedArrayEncoder.toBase64Url(new Uint8Array(1952).fill(1)),
+    })
+
+    expect(registry.getAllByPublicJwkType(mldsa65)).toEqual([mldsa65CryptosuiteInfo])
+    expect(registry.getAllByPublicJwkType(MlDsa65PublicJwk)).toEqual([mldsa65CryptosuiteInfo])
+    expect(registry.getAllByPublicJwkType(mldsa44)).toEqual([])
+    expect(registry.getAllByPublicJwkType(MlDsa44PublicJwk)).toEqual([])
+    expect(registry.getByCryptosuite('mldsa65-jcs-2024')).toEqual(mldsa65CryptosuiteInfo)
   })
 
   test('throws for unknown cryptosuite', () => {

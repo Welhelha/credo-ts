@@ -5,27 +5,56 @@ import { MultiBaseEncoder, TypedArrayEncoder } from '../../../utils'
 import { DidsApi } from '../../dids'
 import { KeyManagementApi, PublicJwk } from '../../kms'
 import { Mldsa44Jcs2024Cryptosuite } from '../cryptosuites/mldsa44-jcs-2024/Mldsa44Jcs2024Cryptosuite'
+import { Mldsa65Jcs2024Cryptosuite } from '../cryptosuites/mldsa65-jcs-2024/Mldsa65Jcs2024Cryptosuite'
 import type { W3cDataIntegrityCryptosuiteProofOptions } from '../W3cDataIntegrityProof'
 
 const verificationMethod = 'did:key:z6Mkexample#z6Mkexample'
-const publicJwk = {
-  kty: 'AKP' as const,
-  alg: 'ML-DSA-44' as const,
-  pub: TypedArrayEncoder.toBase64Url(new Uint8Array(1312).fill(1)),
-}
-const proofOptions: W3cDataIntegrityCryptosuiteProofOptions = {
-  type: 'DataIntegrityProof',
-  cryptosuite: 'mldsa44-jcs-2024',
-  proofPurpose: 'assertionMethod',
-  verificationMethod,
-}
 
-describe('Mldsa44Jcs2024Cryptosuite', () => {
+const cryptosuiteParameters = [
+  {
+    algorithm: 'ML-DSA-44',
+    cryptosuite: 'mldsa44-jcs-2024',
+    hashName: 'sha-256',
+    hashLength: 32,
+    publicKeyLength: 1312,
+    signatureLength: 2420,
+    suiteClass: Mldsa44Jcs2024Cryptosuite,
+    otherAlgorithm: 'ML-DSA-65',
+    otherPublicKeyLength: 1952,
+  },
+  {
+    algorithm: 'ML-DSA-65',
+    cryptosuite: 'mldsa65-jcs-2024',
+    hashName: 'sha-384',
+    hashLength: 48,
+    publicKeyLength: 1952,
+    signatureLength: 3309,
+    suiteClass: Mldsa65Jcs2024Cryptosuite,
+    otherAlgorithm: 'ML-DSA-44',
+    otherPublicKeyLength: 1312,
+  },
+] as const
+
+describe.each(cryptosuiteParameters)('$cryptosuite', (parameters) => {
   let agentContext: AgentContext
-  let cryptosuite: Mldsa44Jcs2024Cryptosuite
+  let cryptosuite: Mldsa44Jcs2024Cryptosuite | Mldsa65Jcs2024Cryptosuite
+  let publicJwk: { kty: 'AKP'; alg: 'ML-DSA-44' | 'ML-DSA-65'; pub: string }
+  let proofOptions: W3cDataIntegrityCryptosuiteProofOptions
   let keyManagementApi: { sign: ReturnType<typeof vi.fn>; verify: ReturnType<typeof vi.fn> }
 
   beforeEach(() => {
+    publicJwk = {
+      kty: 'AKP',
+      alg: parameters.algorithm,
+      pub: TypedArrayEncoder.toBase64Url(new Uint8Array(parameters.publicKeyLength).fill(1)),
+    }
+    proofOptions = {
+      type: 'DataIntegrityProof',
+      cryptosuite: parameters.cryptosuite,
+      proofPurpose: 'assertionMethod',
+      verificationMethod,
+    }
+
     const didsApi = {
       resolveDidDocument: vi.fn().mockResolvedValue({
         dereferenceVerificationMethod: vi.fn().mockReturnValue({
@@ -40,28 +69,31 @@ describe('Mldsa44Jcs2024Cryptosuite', () => {
         .mockResolvedValue([{ keys: [{ didDocumentRelativeKeyId: '#z6Mkexample', kmsKeyId: 'mldsa-key' }] }]),
     }
     keyManagementApi = {
-      sign: vi.fn().mockResolvedValue({ signature: new Uint8Array(2420).fill(7) }),
+      sign: vi.fn().mockResolvedValue({ signature: new Uint8Array(parameters.signatureLength).fill(7) }),
       verify: vi.fn().mockResolvedValue({ verified: true }),
     }
     agentContext = getAgentContext({
-      agentConfig: getAgentConfig('Mldsa44Jcs2024CryptosuiteTest'),
+      agentConfig: getAgentConfig(`${parameters.cryptosuite}Test`),
       registerInstances: [
         [DidsApi, didsApi],
         [KeyManagementApi, keyManagementApi],
       ],
     })
-    cryptosuite = new Mldsa44Jcs2024Cryptosuite(agentContext)
+    cryptosuite = new parameters.suiteClass(agentContext)
     ;(cryptosuite as unknown as { keyManagementApi: KeyManagementApi }).keyManagementApi =
       keyManagementApi as unknown as KeyManagementApi
   })
 
-  test('canonicalizes documents and hashes proof configuration before document data', () => {
+  test(`canonicalizes documents and hashes proof configuration before document data with ${parameters.hashName}`, () => {
     const document = cryptosuite.transformation({ b: 2, a: 1 }, proofOptions)
     const proofConfig = cryptosuite.proofConfiguration(proofOptions)
     expect(document).toBe('{"a":1,"b":2}')
-    const expectedHashData = new Uint8Array(64)
-    expectedHashData.set(Hasher.hash(TypedArrayEncoder.fromUtf8String(proofConfig), 'sha-256'), 0)
-    expectedHashData.set(Hasher.hash(TypedArrayEncoder.fromUtf8String(document), 'sha-256'), 32)
+    const expectedHashData = new Uint8Array(parameters.hashLength * 2)
+    expectedHashData.set(Hasher.hash(TypedArrayEncoder.fromUtf8String(proofConfig), parameters.hashName), 0)
+    expectedHashData.set(
+      Hasher.hash(TypedArrayEncoder.fromUtf8String(document), parameters.hashName),
+      parameters.hashLength
+    )
     expect(cryptosuite.hashing(document, proofConfig, PublicJwk.fromPublicJwk(publicJwk))).toEqual(expectedHashData)
   })
 
@@ -71,21 +103,21 @@ describe('Mldsa44Jcs2024Cryptosuite', () => {
     )
   })
 
-  test('creates and verifies a 2420-byte ML-DSA-44 signature', async () => {
+  test(`creates and verifies a ${parameters.signatureLength}-byte signature`, async () => {
     const document = { id: 'urn:example:1', value: 'signed' }
     const proof = await cryptosuite.createProof(document, proofOptions)
     const decodedProof = MultiBaseEncoder.decode(proof.proofValue)
 
     expect(decodedProof.baseName).toBe('base64url')
-    expect(decodedProof.data).toHaveLength(2420)
+    expect(decodedProof.data).toHaveLength(parameters.signatureLength)
     expect(keyManagementApi.sign).toHaveBeenCalledWith(
-      expect.objectContaining({ algorithm: 'ML-DSA-44', keyId: 'mldsa-key' })
+      expect.objectContaining({ algorithm: parameters.algorithm, keyId: 'mldsa-key' })
     )
 
     const result = await cryptosuite.verifyProof({ unsecuredDocument: document, proof })
     expect(result).toEqual({ verified: true, verifiedDocument: document })
     expect(keyManagementApi.verify).toHaveBeenCalledWith(
-      expect.objectContaining({ algorithm: 'ML-DSA-44', signature: decodedProof.data })
+      expect.objectContaining({ algorithm: parameters.algorithm, signature: decodedProof.data })
     )
   })
 
@@ -110,7 +142,10 @@ describe('Mldsa44Jcs2024Cryptosuite', () => {
     const document = { id: 'urn:example:1' }
     const invalidProofs = [
       { ...proofOptions, proofValue: MultiBaseEncoder.encode(new Uint8Array([32]), 'base58btc') },
-      { ...proofOptions, proofValue: MultiBaseEncoder.encode(new Uint8Array(2419), 'base64url') },
+      {
+        ...proofOptions,
+        proofValue: MultiBaseEncoder.encode(new Uint8Array(parameters.signatureLength - 1), 'base64url'),
+      },
     ]
 
     for (const proof of invalidProofs) {
@@ -121,7 +156,7 @@ describe('Mldsa44Jcs2024Cryptosuite', () => {
     expect(keyManagementApi.verify).not.toHaveBeenCalled()
   })
 
-  test('rejects ML-DSA-65 keys', async () => {
+  test(`rejects ${parameters.otherAlgorithm} keys`, async () => {
     const didsApi = agentContext.dependencyManager.resolve(DidsApi)
     vi.spyOn(didsApi, 'resolveDidDocument').mockResolvedValue({
       dereferenceVerificationMethod: vi.fn().mockReturnValue({
@@ -130,14 +165,14 @@ describe('Mldsa44Jcs2024Cryptosuite', () => {
         controller: 'did:key:z6Mkexample',
         publicKeyJwk: {
           ...publicJwk,
-          alg: 'ML-DSA-65',
-          pub: TypedArrayEncoder.toBase64Url(new Uint8Array(1952).fill(1)),
+          alg: parameters.otherAlgorithm,
+          pub: TypedArrayEncoder.toBase64Url(new Uint8Array(parameters.otherPublicKeyLength).fill(1)),
         },
       }),
     } as never)
 
     await expect(cryptosuite.createProof({ id: 'urn:example:1' }, proofOptions)).rejects.toThrow(
-      'only supports ML-DSA-44 keys'
+      `only supports ${parameters.algorithm} keys`
     )
     expect(keyManagementApi.sign).not.toHaveBeenCalled()
   })

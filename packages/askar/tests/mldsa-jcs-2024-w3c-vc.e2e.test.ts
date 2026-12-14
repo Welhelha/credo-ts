@@ -3,24 +3,29 @@ import { NativeAskar } from '@openwallet-foundation/askar-nodejs'
 import { agentDependencies, getAgentConfig, getAskarStoreConfig } from '../../core/tests'
 import { AskarModule } from '../src/AskarModule'
 
-describe('ML-DSA-44 W3C VC 2.0 integration', () => {
+const mldsaParameters = [
+  { algorithm: 'ML-DSA-44', cryptosuite: 'mldsa44-jcs-2024', idSuffix: '44' },
+  { algorithm: 'ML-DSA-65', cryptosuite: 'mldsa65-jcs-2024', idSuffix: '65' },
+] as const
+
+describe.each(mldsaParameters)('$algorithm W3C VC 2.0 integration', ({ algorithm, cryptosuite, idSuffix }) => {
   const issuerOptions = {
-    config: getAgentConfig('Mldsa44W3cVcIssuer'),
+    config: getAgentConfig(`Mldsa${idSuffix}W3cVcIssuer`),
     dependencies: agentDependencies,
     modules: {
       askar: new AskarModule({
         askar: NativeAskar,
-        store: getAskarStoreConfig('Mldsa44W3cVcIssuer'),
+        store: getAskarStoreConfig(`Mldsa${idSuffix}W3cVcIssuer`),
       }),
     },
   }
   const verifierOptions = {
-    config: getAgentConfig('Mldsa44W3cVcVerifier'),
+    config: getAgentConfig(`Mldsa${idSuffix}W3cVcVerifier`),
     dependencies: agentDependencies,
     modules: {
       askar: new AskarModule({
         askar: NativeAskar,
-        store: getAskarStoreConfig('Mldsa44W3cVcVerifier'),
+        store: getAskarStoreConfig(`Mldsa${idSuffix}W3cVcVerifier`),
       }),
     },
   }
@@ -41,9 +46,9 @@ describe('ML-DSA-44 W3C VC 2.0 integration', () => {
 
     const didResult = await issuer.dids.create({
       method: 'key',
-      options: { createKey: { type: { kty: 'AKP', alg: 'ML-DSA-44' } } },
+      options: { createKey: { type: { kty: 'AKP', alg: algorithm } } },
     })
-    if (didResult.didState.state !== 'finished') throw new Error('Unable to create ML-DSA-44 issuer DID')
+    if (didResult.didState.state !== 'finished') throw new Error(`Unable to create ${algorithm} issuer DID`)
 
     const issuerDid = didResult.didState.did
     const verificationMethod = didResult.didState.didDocument?.verificationMethod?.[0]?.id
@@ -58,11 +63,11 @@ describe('ML-DSA-44 W3C VC 2.0 integration', () => {
 
     const signedCredential = await issuer.w3cV2Credentials.signCredential({
       format: ClaimFormat.DiVc,
-      cryptosuite: 'mldsa44-jcs-2024',
+      cryptosuite,
       verificationMethod,
       credential: {
         '@context': ['https://www.w3.org/ns/credentials/v2'],
-        id: 'urn:example:credential:ml-dsa-44',
+        id: `urn:example:credential:ml-dsa-${idSuffix}`,
         type: ['VerifiableCredential', 'ExampleCredential'],
         issuer: issuerDid,
         credentialSubject: { id: 'did:example:subject', name: 'Ada Lovelace' },
@@ -72,7 +77,7 @@ describe('ML-DSA-44 W3C VC 2.0 integration', () => {
     if (signedCredential.claimFormat !== ClaimFormat.DiVc) throw new Error('Expected a DI VC')
     expect(signedCredential.securedCredential.proof).toMatchObject({
       type: 'DataIntegrityProof',
-      cryptosuite: 'mldsa44-jcs-2024',
+      cryptosuite,
       proofPurpose: 'assertionMethod',
       verificationMethod,
     })

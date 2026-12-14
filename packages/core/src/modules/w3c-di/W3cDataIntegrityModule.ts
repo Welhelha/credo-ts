@@ -1,9 +1,10 @@
 import type { DependencyManager, Module } from '../../plugins'
 import { injectable } from '../../plugins'
-import { Ed25519PublicJwk, MlDsa44PublicJwk, P256PublicJwk, P384PublicJwk } from '../kms/jwk'
+import { Ed25519PublicJwk, MlDsa44PublicJwk, MlDsa65PublicJwk, P256PublicJwk, P384PublicJwk } from '../kms/jwk'
 import { EcdsaJcs2019Cryptosuite } from './cryptosuites/ecdsa-jcs-2019/EcdsaJcs2019Cryptosuite'
 import { EddsaJcs2022Cryptosuite } from './cryptosuites/eddsa-jcs-2022/EddsaJcs2022Cryptosuite'
 import { Mldsa44Jcs2024Cryptosuite } from './cryptosuites/mldsa44-jcs-2024/Mldsa44Jcs2024Cryptosuite'
+import { Mldsa65Jcs2024Cryptosuite } from './cryptosuites/mldsa65-jcs-2024/Mldsa65Jcs2024Cryptosuite'
 import { W3cDataIntegrityCryptosuiteToken } from './cryptosuites/types'
 import { W3cDataIntegrityApi } from './W3cDataIntegrityApi'
 import { W3cDataIntegrityCryptosuiteRegistry } from './W3cDataIntegrityCryptosuiteRegistry'
@@ -33,6 +34,12 @@ export class W3cDataIntegrityModule implements Module {
       cryptosuiteClass: Mldsa44Jcs2024Cryptosuite,
       cryptosuite: 'mldsa44-jcs-2024',
       supportedPublicJwkTypes: [MlDsa44PublicJwk],
+    })
+
+    dependencyManager.registerInstance(W3cDataIntegrityCryptosuiteToken, {
+      cryptosuiteClass: Mldsa65Jcs2024Cryptosuite,
+      cryptosuite: 'mldsa65-jcs-2024',
+      supportedPublicJwkTypes: [MlDsa65PublicJwk],
     })
   }
 }
